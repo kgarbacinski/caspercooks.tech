@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { motion, useInView } from 'framer-motion'
 import { useReducedMotion } from '@/hooks/useSafeReducedMotion'
-import { SectionHeader, RoomCutout, EASE, ROOM_CLS, ROOM_ROW } from '@/components/ui/Section'
+import { SectionHeader, RoomCutout, ROOM_CLS, ROOM_ROW } from '@/components/ui/Section'
 import { useTheme } from '@/contexts/ThemeContext'
 import { FaGraduationCap, FaMobileAlt, FaBullseye, FaRobot } from 'react-icons/fa'
 import type { IconType } from 'react-icons'
@@ -95,14 +95,14 @@ const brands: Brand[] = [
 ]
 
 
+const FACADE_SIZES =
+  '(min-width: 1921px) and (min-aspect-ratio: 4/5) 15vw, (min-width: 1280px) 290px, (min-width: 1024px) and (min-aspect-ratio: 4/5) 23vw, (min-width: 640px) 45vw, 78vw'
+
 const ExternalIcon = ({ className = 'w-4 h-4' }: { className?: string }) => (
   <svg className={className} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
   </svg>
 )
-
-const SHOP_HIDDEN = { opacity: 0, y: 60, rotateX: -25 }
-const SHOP_SHOWN = { opacity: 1, y: 0, rotateX: 0 }
 
 /**
  * `rowShown`: telefon (poziomy rząd) — wejście całego rzędu, gdy rząd wjeżdża w kadr w pionie
@@ -112,7 +112,33 @@ const SHOP_SHOWN = { opacity: 1, y: 0, rotateX: 0 }
  */
 function Shop({ brand, index, rowShown }: { brand: Brand; index: number; rowShown: boolean | null }) {
   const reduce = useReducedMotion()
-  const [lit, setLit] = useState(false)
+  const ref = useRef<HTMLElement>(null)
+  const [over, setLit] = useState(false)
+  // otwarcie sklepu: fasada wstaje, markiza opada, na końcu latarnie i neon zapalają się wzdłuż uliczki
+  const [shut, setShut] = useState(false)
+  const [hello, setHello] = useState(false)
+  const lit = over || hello
+  // składamy tylko sklep, którego jeszcze nie widać (bez JS i przy ograniczonym ruchu stoi od razu)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (el.getBoundingClientRect().top < window.innerHeight) return
+    setShut(true)
+  }, [])
+  const own = useInView(ref, { once: true, margin: '0px 0px -20% 0px' })
+  const seen = rowShown === null ? own : rowShown
+  useEffect(() => {
+    if (!shut || !seen) return
+    setShut(false)
+    const on = window.setTimeout(() => setHello(true), 950 + index * 210)
+    const off = window.setTimeout(() => setHello(false), 3000 + index * 210)
+    timers.current.push(on, off)
+  }, [shut, seen, index])
+  const timers = useRef<number[]>([])
+  useEffect(() => {
+    const t = timers.current
+    return () => t.forEach(clearTimeout)
+  }, [])
   const hasUrl = brand.url && brand.url !== '#'
   const darkLogo = brand.name === 'Efektywniejsi'
   // przyjście z pokoju wyspy (#brands/<slug>): sklep na chwilę zapala latarnie i neon
@@ -132,15 +158,12 @@ function Shop({ brand, index, rowShown }: { brand: Brand; index: number; rowShow
     }
   }, [brand.slug])
   return (
-    <motion.article
+    <article
+      ref={ref}
       data-deep={brand.slug}
-      className="group relative flex flex-col snap-center [scroll-snap-stop:always] shrink-0 w-[78vw] sm:w-auto"
-      initial={reduce ? false : SHOP_HIDDEN}
-      {...(rowShown === null
-        ? { whileInView: SHOP_SHOWN, viewport: { once: true, margin: '-60px' } }
-        : { animate: rowShown ? SHOP_SHOWN : SHOP_HIDDEN })}
-      transition={{ duration: 0.9, ease: EASE, delay: index * 0.1 }}
-      style={{ transformPerspective: 900, transformOrigin: '50% 100%' }}
+      data-shut={(shut && !reduce) || undefined}
+      className="shop group relative flex flex-col snap-center [scroll-snap-stop:always] shrink-0 w-[78vw] sm:w-auto"
+      style={{ ['--i' as string]: index }}
       onMouseEnter={() => setLit(true)}
       onMouseLeave={() => setLit(false)}
       onFocus={() => setLit(true)}
@@ -148,15 +171,18 @@ function Shop({ brand, index, rowShown }: { brand: Brand; index: number; rowShow
     >
       {/* fasada */}
       {/* container query: napisy na szyldzie i w witrynie skalują się z szerokością fasady (a nie ekranu) */}
-      <div className={`relative transition-transform duration-500 ${lit ? '-translate-y-2' : ''}`} style={{ aspectRatio: '720 / 795', containerType: 'inline-size' }}>
+      <div className="shop__front">
+      <div className={`relative transition-transform duration-500 ${over ? '-translate-y-2' : ''}`} style={{ aspectRatio: '720 / 795', containerType: 'inline-size' }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/sections/facade.webp" srcSet="/sections/facade.webp 720w, /sections/facade-lg.webp 1440w" sizes="(min-width: 1921px) and (min-aspect-ratio: 4/5) 15vw, (min-width: 1280px) 290px, (min-width: 1024px) and (min-aspect-ratio: 4/5) 23vw, (min-width: 640px) 45vw, 78vw" alt="" aria-hidden="true" className="absolute inset-0 w-full h-full drop-shadow-[0_24px_24px_rgba(0,0,0,0.7)]" loading="lazy" />
+        <img src="/sections/facade.webp" srcSet="/sections/facade.webp 720w, /sections/facade-lg.webp 1440w" sizes={FACADE_SIZES} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full drop-shadow-[0_24px_24px_rgba(0,0,0,0.7)]" loading="lazy" />
         {/* markiza w kolorze marki (tryb "hue": krem zostaje kremowy, pasy zmieniają barwę) */}
-        <div
-          aria-hidden="true"
-          className="absolute mix-blend-hue opacity-90"
-          style={{ left: '11%', top: '24%', width: '78%', height: '21%', background: brand.color }}
-        />
+        {/* osobny arkusz z tej samej grafiki na zawiasie; pod nim goła ściana (widać ją tylko, gdy markiza się rozwija) */}
+        <div aria-hidden="true" className="shop__wall absolute inset-0" />
+        <div aria-hidden="true" className="shop__awning absolute inset-0">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/sections/facade.webp" srcSet="/sections/facade.webp 720w, /sections/facade-lg.webp 1440w" sizes={FACADE_SIZES} alt="" className="absolute inset-0 w-full h-full" loading="lazy" />
+          <div className="absolute mix-blend-hue opacity-90" style={{ left: '11%', top: '24%', width: '78%', height: '21.6%', background: brand.color }} />
+        </div>
         {/* latarnie — zapalają się przy hoverze */}
         {[8.6, 91.4].map((x) => (
           <span
@@ -206,9 +232,10 @@ function Shop({ brand, index, rowShown }: { brand: Brand; index: number; rowShow
           />
         </div>
       </div>
+      </div>
 
       {/* tabliczka z opisem */}
-      <div className="plaque relative -mt-2 mx-[4%] flex-1 flex flex-col">
+      <div className="shop__plaque plaque relative -mt-2 mx-[4%] flex-1 flex flex-col">
         <p className="text-paper-muted leading-relaxed text-[14.5px] mb-5">{brand.description}</p>
         <dl className="pt-3 mt-auto border-t border-dashed border-cocoa-500/60 space-y-1">
           {brand.stats.map((stat) => (
@@ -230,7 +257,7 @@ function Shop({ brand, index, rowShown }: { brand: Brand; index: number; rowShow
           </a>
         )}
       </div>
-    </motion.article>
+    </article>
   )
 }
 

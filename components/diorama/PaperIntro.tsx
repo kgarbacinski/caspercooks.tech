@@ -16,8 +16,16 @@ import { LAMP_GLSL } from './paperLight'
  * Brak WebGL / błąd → onFail i dotychczasowe wejście na samym CSS.
  */
 
-// zawiasy pokoi świata DEV w uv pokoju: lewa i prawa ściana, linia szczytu
-const CREASE = [
+// zawiasy pokoi w uv pokoju: lewa i prawa ściana, linia szczytu
+type Crease = { l: number; r: number; g: number }
+const CREASE_CEO: Crease[] = [
+  { l: 0.25, r: 0.86, g: 0.26 },
+  { l: 0.175, r: 0.92, g: 0.25 },
+  { l: 0.085, r: 0.92, g: 0.24 },
+  { l: 0.085, r: 0.82, g: 0.2 },
+  { l: 0.135, r: 0.74, g: 0.21 },
+]
+const CREASE_DEV: Crease[] = [
   { l: 0.25, r: 0.86, g: 0.27 },
   { l: 0.17, r: 0.92, g: 0.25 },
   { l: 0.05, r: 0.89, g: 0.24 },
@@ -28,10 +36,10 @@ const CREASE = [
 const VIEW = { l: -5, t: -20, w: 110, h: 92 }
 const STAGGER = 105
 const OPEN = 330 // początek rozchylania względem startu pokoju
-const LAMP0 = 420 // lampa puszczona z lewej
+const LAMP0 = 380 // lampa opuszczona nad lewy pokój i puszczona
 const HALF = 1500 // jedno przejście nad wyspą
-const LIT = [1020, 1230, 1480, 1730, 1960] // pokój i zapala się własnym światłem
-const INTRO = { figure: 900, surge: 860, base: 1900, end: 2480 }
+const LIT = [830, 1070, 1290, 1530, 1800] // pokój i zapala się własnym światłem
+const INTRO = { figure: 900, surge: 860, zoom: 1560, base: 1900, end: 2480 }
 
 /** odbicie arkusza: 1 → 0 z lekkim przestrzeleniem i powrotem (t w ms od startu) */
 const settle = (t: number, dur: number, over = 1) => {
@@ -40,6 +48,10 @@ const settle = (t: number, dur: number, over = 1) => {
   return Math.exp(-4.6 * x) * Math.cos(x * 5.4 * over)
 }
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v))
+const smooth = (v: number) => {
+  const x = clamp(v)
+  return x * x * (3 - 2 * x)
+}
 /** zapalanie: błysk, zająknięcie, pełne światło (jak keyframes lights-on) */
 const flick = (t: number) => {
   if (t <= 0) return 0
@@ -65,7 +77,7 @@ void main(){
   if(vB>.5){
     float fib=hash(floor(q*vec2(46.,420.)))*.07+hash(floor(q*vec2(300.,340.)))*.05;
     vec3 k=vec3(.74,.57,.385)*(.92+fib);
-    gl_FragColor=vec4(k*(.27+1.35*pan)*warm*c.a,c.a);
+    gl_FragColor=vec4(k*(.4+1.3*pan)*warm*c.a,c.a);
     return;
   }
   float lit=pan*.9;
@@ -81,8 +93,13 @@ void main(){
 type Props = {
   /** warstwa wyspy, z której bierzemy już pobrane obrazy pokoi (pierwszy <img> w [data-room]) */
   box: RefObject<HTMLDivElement | null>
+  world: 'dev' | 'ceo'
+  /** close = ten sam ruch od tyłu (świat, który odchodzi, składa się w pudełka); lampa gra tylko przy open */
+  mode?: 'open' | 'close'
+  /** tempo (przełączenie DEV ⇄ CEO jest szybsze niż wejście strony) */
+  rate?: number
   onStart: () => void
-  onMark: (m: 'figure' | 'surge' | 'base') => void
+  onMark: (m: 'figure' | 'surge' | 'zoom' | 'base') => void
   onDone: () => void
   onFail: () => void
   /** użytkownik zaczął przewijać: kończymy od razu */
@@ -97,7 +114,7 @@ const load = (src: string) =>
     im.src = src
   })
 
-export default function PaperIntro({ box, onStart, onMark, onDone, onFail, abort }: Props) {
+export default function PaperIntro({ box, world, mode = 'open', rate = 1, onStart, onMark, onDone, onFail, abort }: Props) {
   const cvRef = useRef<HTMLCanvasElement>(null)
   const lampRef = useRef<HTMLDivElement>(null)
   const glowRef = useRef<HTMLSpanElement>(null)
@@ -108,6 +125,8 @@ export default function PaperIntro({ box, onStart, onMark, onDone, onFail, abort
     const cv = cvRef.current
     const host = box.current
     if (!cv || !host) return
+    const closing = mode === 'close'
+    const CREASE = world === 'ceo' ? CREASE_CEO : CREASE_DEV
     let dead = false
     let raf = 0
     const g = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true })
@@ -192,7 +211,7 @@ export default function PaperIntro({ box, onStart, onMark, onDone, onFail, abort
     }
 
     const P = W * 0.95 // odległość oka
-    const rooms = ROOM_BOX.dev.map((b) => ({ x: (b.l / 100) * W, y: (b.t / 100) * H, w: (b.w / 100) * W, h: (b.h / 100) * H }))
+    const rooms = ROOM_BOX[world].map((b) => ({ x: (b.l / 100) * W, y: (b.t / 100) * H, w: (b.w / 100) * W, h: (b.h / 100) * H }))
     const ndcX = (px: number) => ((px - (VIEW.l / 100) * W) / vw) * 2 - 1
     const ndcY = (py: number) => 1 - ((py - (VIEW.t / 100) * H) / vh) * 2
 
@@ -258,7 +277,7 @@ export default function PaperIntro({ box, onStart, onMark, onDone, onFail, abort
     // wahadło lampy: zawieszone wysoko nad środkiem wyspy
     const LEN = 1.75 * H
     const PIV = -1.66 * H
-    const AMP = Math.asin(Math.min(0.9, (0.5 * W) / LEN))
+    const AMP = Math.asin(Math.min(0.9, (0.43 * W) / LEN))
     const swing = (t: number) => {
       const s = Math.max(0, t - LAMP0) / HALF
       return -AMP * Math.cos(Math.PI * s) * Math.exp(-0.22 * s)
@@ -268,8 +287,8 @@ export default function PaperIntro({ box, onStart, onMark, onDone, onFail, abort
       Promise.race([p, new Promise<null[]>((r) => setTimeout(() => r(rooms.map(() => null)), ms))])
     // ten sam plik, który przeglądarka wybrała ze srcSet (z cache); osobny Image, bo <img> pokoju po pomiarze
     // szerokości potrafi w tej samej chwili przełączać wariant (complete = false)
-    const colors = Array.from(host.querySelectorAll('[data-room]')).map((el, i) => load(el.querySelector('img')?.currentSrc || `/diorama/v2/room-dev-${i}.webp`))
-    Promise.all([within(Promise.all(colors), 2000), within(Promise.all(rooms.map((_, i) => load(`/diorama/v2/depth-dev-${i}.webp`))), 1500)]).then(([imgs, deps]) => {
+    const colors = Array.from(host.querySelectorAll('[data-room]')).map((el, i) => load(el.querySelector('img')?.currentSrc || `/diorama/v2/room-${world}-${i}.webp`))
+    Promise.all([within(Promise.all(colors), closing ? 350 : 2000), within(Promise.all(rooms.map((_, i) => load(`/diorama/v2/depth-${world}-${i}.webp`))), closing ? 250 : 1500)]).then(([imgs, deps]) => {
       if (dead || ended) return
       if (g.isContextLost()) return fail()
       if (imgs.length < 5 || imgs.some((im) => !im)) return fail()
@@ -286,29 +305,32 @@ export default function PaperIntro({ box, onStart, onMark, onDone, onFail, abort
         if (dead || ended) return
         if (g.isContextLost()) return finish()
         // krok ≤ 40 ms: po przyciętej klatce ruch nie przeskakuje
-        t += last ? Math.min(40, now - last) : 0
+        t += last ? Math.min(40, now - last) * rate : 0
         last = now
-        for (const m of ['figure', 'surge', 'base'] as const)
-          if (t >= INTRO[m] && !marks.has(m)) {
+        for (const m of ['figure', 'surge', 'zoom', 'base'] as const)
+          if (!closing && t >= INTRO[m] && !marks.has(m)) {
             marks.add(m)
             cb.current.onMark(m)
           }
-        if (abort.current || t >= INTRO.end) return finish()
+        if (!closing && (abort.current || t >= INTRO.end)) return finish()
 
         const th = swing(t)
-        const lift = Math.pow(clamp((t - LAMP0 - HALF * 0.92) / 560), 2)
-        const lx = 0.5 * W + Math.sin(th) * LEN
-        const ly = PIV + Math.cos(th) * LEN
+        // opuszczana z góry na starcie, wciągana po przejściu
+        const drop = Math.pow(1 - clamp(t / 420), 2)
+        const lift = Math.pow(clamp((t - LAMP0 - HALF * 0.92) / 560), 2) + drop * 0.55
+        const lx = closing ? 0.5 * W : 0.5 * W + Math.sin(th) * LEN
+        const ly = closing ? -0.05 * H : PIV + Math.cos(th) * LEN
         if (lampRef.current) lampRef.current.style.transform = `translate3d(0,${(-lift * 0.95 * H).toFixed(1)}px,0) rotate(${((-th * 180) / Math.PI).toFixed(2)}deg)`
         // telefon: panorama przycina scenę u góry — poświata gaśnie, zanim dojdzie do krawędzi (bez prostej linii cięcia)
-        if (glowRef.current && narrow) glowRef.current.style.opacity = clamp((ly - lift * 0.95 * H + 8) / (0.13 * H)).toFixed(3)
+        if (glowRef.current && narrow) glowRef.current.style.opacity = clamp((ly - lift * 0.95 * H + 8 + 0.28 * H * (1 - clamp((t - 1500) / 450))) / (0.13 * H)).toFixed(3)
         g.clearColor(0, 0, 0, 0)
         g.clear(g.COLOR_BUFFER_BIT)
         for (let i = 0; i < 5; i++) {
           const tr = t - i * STAGGER
-          const rise = 1.5 * settle(tr, 620)
-          const wing = 2.95 * settle(tr - OPEN, 780, 0.8)
-          const gab = 3.0 * settle(tr - OPEN - 90, 820, 0.8)
+          const tc = t - i * 50
+          const rise = closing ? 1.5 * Math.pow(clamp((tc - 440) / 330), 2) : 1.5 * settle(tr, 620)
+          const wing = 2.95 * (closing ? smooth((tc - 150) / 370) : settle(tr - OPEN, 780, 0.8))
+          const gab = 3.0 * (closing ? smooth((tc - 90) / 370) : settle(tr - OPEN - 90, 820, 0.8))
           const n = build(i, rise, wing, gab)
           g.bufferSubData(g.ARRAY_BUFFER, 0, data)
           g.activeTexture(g.TEXTURE0)
@@ -323,7 +345,7 @@ export default function PaperIntro({ box, onStart, onMark, onDone, onFail, abort
           g.uniform1f(u.flat, 1 - open)
           g.uniform3f(u.open, clamp(Math.abs(gab) / 1.6), 0, 0)
           g.uniform1f(u.gab, CREASE[i].g)
-          g.uniform1f(u.on, flick(t - LIT[i]))
+          g.uniform1f(u.on, closing ? 1 - smooth((tc - 20) / 260) : flick(t - LIT[i]))
           g.drawArrays(g.TRIANGLES, 0, n)
         }
         if (!marks.has('start')) {
@@ -355,19 +377,20 @@ export default function PaperIntro({ box, onStart, onMark, onDone, onFail, abort
         style={{ left: `${VIEW.l}%`, top: `${VIEW.t}%`, width: `${VIEW.w}%`, height: `${VIEW.h}%`, zIndex: 11 }}
       />
       {/* papierowa lampa na kablu: obrót wokół zawieszenia wysoko nad wyspą */}
+      {mode === 'open' && (
       <div
         ref={lampRef}
         aria-hidden="true"
         className="absolute left-1/2 w-0 pointer-events-none will-change-transform"
         style={{ top: '-166%', height: '175%', transformOrigin: '50% 0%', transform: 'rotate(40deg)', zIndex: 22 }}
       >
-        <span className="absolute left-[-1px] top-0 bottom-0 w-[2px] bg-gradient-to-b from-[#2c1911] to-[#8d6a45]" />
+        <span className="absolute left-[-1px] top-0 bottom-0 w-[2px]" style={{ background: 'linear-gradient(180deg, transparent 80%, #8d6a45 97%)' }} />
         <span
           ref={glowRef}
           className="absolute left-0 top-full w-[34vw] max-w-[340px] aspect-square -translate-x-1/2 -translate-y-[42%]"
           style={{ background: 'radial-gradient(circle, rgba(255,214,150,0.34), rgba(255,190,120,0.1) 38%, transparent 68%)' }}
         />
-        <svg viewBox="0 0 100 74" className="absolute left-0 top-full w-[11vw] min-w-[58px] max-w-[92px] -translate-x-1/2 -translate-y-[12%]">
+        <svg viewBox="0 0 100 74" className="absolute left-0 top-full w-[11vw] min-w-[84px] max-w-[92px] -translate-x-1/2 -translate-y-[12%]">
           <ellipse cx="50" cy="60" rx="17" ry="11" fill="#fff3d6" />
           <path d="M40 8 L50 4 L60 8 L62 14 L38 14Z" fill="#5a3e28" />
           <path d="M38 14 L22 32 L4 60 L27 64Z" fill="#8f4a2b" />
@@ -376,6 +399,7 @@ export default function PaperIntro({ box, onStart, onMark, onDone, onFail, abort
           <path d="M4 60 L27 64 L73 64 L96 60" fill="none" stroke="#ffd59a" strokeWidth="2.4" strokeLinejoin="round" />
         </svg>
       </div>
+      )}
     </>
   )
 }

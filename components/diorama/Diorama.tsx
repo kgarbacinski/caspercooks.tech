@@ -59,6 +59,9 @@ const GLOWS: Record<'dev' | 'ceo', { x: number; y: number; r: number; c: string;
 // jego podpis schodzi poniżej pieczęci, żeby jej nie zasłaniać
 const labelTop = (b: { l: number; w: number; t: number; h: number }) => (Math.abs(b.l + b.w / 2 - 50) < 8 ? 79.5 : b.t + b.h + 1.5)
 
+/** szacunek szerokości pokoju w kadrze dla srcSet */
+const roomSizes = (w: number) => `(min-width: 1024px) and (min-aspect-ratio: 4/5) ${(w * 0.62).toFixed(1)}vw, (min-width: 640px) ${(w * 0.92).toFixed(1)}vw, ${(w * 1.65).toFixed(1)}vw`
+
 type RoomState = { up: boolean; lit: boolean; flicker: boolean }
 const allRooms = (s: RoomState) => Array.from({ length: 5 }, () => ({ ...s }))
 
@@ -84,6 +87,12 @@ export default function Diorama() {
   // → swap (pokoje DOM już pod canvasem) → off
   const [intro, setIntro] = useState<'off' | 'wait' | 'run' | 'swap'>('off')
   const introAbort = useRef(false)
+  // co gra canvas: wejście strony, składanie odchodzącego świata albo wejście nowego (n = nowy przebieg)
+  const [paper, setPaper] = useState<{ n: number; world: 'dev' | 'ceo'; mode: 'open' | 'close'; rate: number }>({ n: 0, world: 'dev', mode: 'open', rate: 1 })
+  // telefon: na czas wejścia cała wyspa mieści się w kadrze (5 pokoi, skok figurki), potem zbliżenie do panoramy.
+  // Sam transform (CSS .hero-fit, tylko < 640 px) — przewijanie panoramy zostaje nietknięte
+  const [fit, setFit] = useState(true)
+  const [fitX, setFitX] = useState(5)
   const lightCv = useRef<(HTMLCanvasElement | null)[]>([])
   // 2.5D "zajrzyj do środka": kursor nad pokojem → paralaksa z mapy głębi (desktop)
   const peek = useRef<DepthTarget>({ x: 0, y: 0 })
@@ -238,12 +247,15 @@ export default function Diorama() {
         setRooms(allRooms({ up: true, lit: true, flicker: false }))
         setBaseLit(true)
         figRef.current?.show()
+        setFit(false)
         return
       }
       figRef.current?.hide()
       // przewinięta strona (link do sekcji, szybki scroll): bez spektaklu, wyspa od razu wstaje
-      if (window.scrollY > 40) enter(0)
-      else setIntro('wait')
+      if (window.scrollY > 40) {
+        setFit(false)
+        enter(0)
+      } else setIntro('wait')
     })
     return () => {
       cancelled = true
@@ -258,7 +270,8 @@ export default function Diorama() {
     setRooms(allRooms({ up: true, lit: true, flicker: false }))
   }, [])
   const introMark = useCallback(
-    (m: 'figure' | 'surge' | 'base') => {
+    (m: 'figure' | 'surge' | 'zoom' | 'base') => {
+      if (m === 'zoom') setFit(false)
       if (m === 'surge') setSurge((v) => v + 1)
       if (m === 'base') {
         setBaseLit(true)
@@ -276,6 +289,7 @@ export default function Diorama() {
   const introDone = useCallback(() => {
     setRooms(allRooms({ up: true, lit: true, flicker: false }))
     setBaseLit(true)
+    setFit(false)
     if (introAbort.current) {
       figRef.current?.show()
       setIntro('off')
@@ -287,8 +301,15 @@ export default function Diorama() {
   }, [at])
   const introFail = useCallback(() => {
     setIntro('off')
+    setFit(false)
     enter(0)
   }, [enter])
+
+  // świat odchodzi: canvas przejmuje pokoje (stan DOM pod spodem prowadzi zwykła choreografia); błąd → składanie z CSS
+  const closeStart = useCallback(() => setIntro('run'), [])
+  const closeFail = useCallback(() => setIntro('off'), [])
+  const nop = useCallback(() => {}, [])
+  const atTop = () => window.scrollY <= (window.matchMedia(MQ.lg).matches ? 2 : 260)
 
   // choreografia przełączenia DEV ⇄ CEO
   useEffect(() => {
@@ -296,8 +317,24 @@ export default function Diorama() {
     const L = SWITCH.leave
     if (phase === 'leaving') {
       setHover(null)
+      setIntro('off')
+      // pokoje i mapy głębi nowego świata pobierają się, zanim będą potrzebne (te same warianty co w DOM)
+      const next = k === 'dev' ? 'ceo' : 'dev'
+      ROOM_BOX[next].forEach((b, i) => {
+        const im = new Image()
+        im.sizes = roomSizes(b.w)
+        im.srcset = roomSrcSet(next, i)
+        new Image().src = `/diorama/v2/depth-${next}-${i}.webp`
+      })
+      const pan = panRef.current
+      if (pan && pan.scrollWidth > pan.clientWidth) setFitX((pan.scrollLeft / (pan.scrollWidth - pan.clientWidth)) * 100)
       if (mode === 'curtain') return
       figRef.current?.leave()
+      if (atTop()) {
+        setFit(true)
+        setPaper((p) => ({ n: p.n + 1, world: k, mode: 'close', rate: 1.12 }))
+        setIntro('wait')
+      }
       for (let i = 0; i < 5; i++)
         at(L.lightsOff + i * 70, () => setRooms((r) => r.map((s, j) => (j === i ? { ...s, lit: false, flicker: false } : s))))
       at(L.lightsOff, () => setBaseLit(false))
@@ -307,14 +344,26 @@ export default function Diorama() {
       // nowy świat startuje złożony i ciemny (w trybie kurtyny od razu, bez animacji)
       setRooms(allRooms({ up: false, lit: false, flicker: false }))
       setBaseLit(false)
+      setIntro('off')
+      setFit(atTop())
       figRef.current?.hide()
     }
     if (phase === 'entering') {
       // papierowe ścinki wystrzeliwują z wyspy, gdy wyskakuje nowy świat
       setBurst((b) => b + 1)
-      setFlash((f) => f + 1)
-      enter(mode === 'curtain' ? 150 : 0)
+      if (atTop()) {
+        // to samo wejście co przy starcie strony, w szybszym tempie: pudełka, lampa, światła po kolei
+        introAbort.current = false
+        at(mode === 'curtain' ? 250 : 0, () => {
+          setPaper((p) => ({ n: p.n + 1, world: k, mode: 'open', rate: 1.25 }))
+          setIntro('wait')
+        })
+      } else {
+        setFlash((f) => f + 1)
+        enter(mode === 'curtain' ? 150 : 0)
+      }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, mode, reduce, at, enter])
 
   // Wyspa NIE pochyla się za kursorem (świadomie): to płaski render, więc tilt zdradzał "kartkę",
@@ -572,6 +621,7 @@ export default function Diorama() {
       {/* overflow-x-clip: poświaty i ścinki wystające za wyspę nie wydłużają zakresu przewijania (panorama CEO
           jechała w pustkę za ostatnim pokojem i snap ją stamtąd dociągał) */}
       <div className="relative w-[165%] sm:w-full pt-12 pb-7 sm:p-0 overflow-x-clip sm:overflow-x-visible">
+      <div className="hero-fit" data-fit={fit || undefined} style={{ ['--fx' as string]: `${fitX}%` }}>
       <motion.div
         ref={wrapRef}
         style={{
@@ -720,7 +770,7 @@ export default function Diorama() {
                       // retina: -lg (2×) tylko tam, gdzie pokój jest duży (telefon 3×, szeroki desktop)
                       srcSet={roomSrcSet(k, i)}
                       // szacunek = szerokość pokoju w kadrze × szerokość wyspy (desktop ~62vw, tablet ~92vw, telefon 165vw)
-                      sizes={i === 0 && diveHi ? '26.875rem' : `(min-width: 1024px) and (min-aspect-ratio: 4/5) ${(b.w * 0.62).toFixed(1)}vw, (min-width: 640px) ${(b.w * 0.92).toFixed(1)}vw, ${(b.w * 1.65).toFixed(1)}vw`}
+                      sizes={i === 0 && diveHi ? '26.875rem' : roomSizes(b.w)}
                       depth={`/diorama/v2/depth-${k}-${i}.webp`}
                       target={peek}
                       active={isHover && finePointer && !reduce}
@@ -769,7 +819,18 @@ export default function Diorama() {
 
             {intro !== 'off' && (
               <EffectBoundary name="paper-intro" fallback={null}>
-                <PaperIntro box={boxRef} abort={introAbort} onStart={introStart} onMark={introMark} onDone={introDone} onFail={introFail} />
+                <PaperIntro
+                  key={paper.n}
+                  box={boxRef}
+                  world={paper.world}
+                  mode={paper.mode}
+                  rate={paper.rate}
+                  abort={introAbort}
+                  onStart={paper.mode === 'close' ? closeStart : introStart}
+                  onMark={introMark}
+                  onDone={paper.mode === 'close' ? nop : introDone}
+                  onFail={paper.mode === 'close' ? closeFail : introFail}
+                />
               </EffectBoundary>
             )}
 
@@ -930,6 +991,7 @@ export default function Diorama() {
           </div>
         </div>
       </motion.div>
+      </div>
       {/* znacznik prawego końca sceny (IntersectionObserver podpowiedzi „→”) */}
       <div ref={panEndRef} aria-hidden="true" className="ml-auto -mt-px h-px w-px sm:hidden" />
       </div>
@@ -939,7 +1001,7 @@ export default function Diorama() {
       <div aria-hidden="true" className="sm:hidden pointer-events-none absolute left-0 top-0 bottom-0 w-[5%] bg-gradient-to-r from-night to-transparent" />
       <div aria-hidden="true" className="sm:hidden pointer-events-none absolute right-0 top-0 bottom-0 w-[5%] bg-gradient-to-l from-night to-transparent" />
       {!finePointer && (
-        <div aria-hidden="true" style={{ opacity: panEnd ? 0 : 1 }} className="sm:hidden transition-opacity duration-300 pointer-events-none absolute right-0 top-0 bottom-0 w-14 bg-gradient-to-l from-night/80 to-transparent flex items-center justify-end pr-2">
+        <div aria-hidden="true" style={{ opacity: panEnd || fit ? 0 : 1 }} className="sm:hidden transition-opacity duration-300 pointer-events-none absolute right-0 top-0 bottom-0 w-14 bg-gradient-to-l from-night/80 to-transparent flex items-center justify-end pr-2">
           <span className="grid place-items-center w-7 h-7 rounded-full bg-cream text-ink text-sm shadow-lg animate-nudge-3">→</span>
         </div>
       )}

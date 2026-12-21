@@ -60,7 +60,7 @@ export default function RootLayout({
         />
         {/* bez JS: elementy czekające na animację wejścia są od razu widoczne, a pokoje wyspy stoją */}
         <noscript>
-          <style>{`[style*="opacity:0;"],[style$="opacity:0"]{opacity:1!important}main [style*="transform"]:not([style*="-50%"]){transform:none!important}main [style*="-50%"][style*="rotateX"]{transform:translateX(-50%)!important}[data-shade]{display:none}[data-room] img{filter:none!important}`}</style>
+          <style>{`[style*="opacity:0;"],[style$="opacity:0"]{opacity:1!important}main [style*="transform"]:not([style*="-50%"]){transform:none!important}main [style*="-50%"][style*="rotateX"]{transform:translateX(-50%)!important}[data-shade]{display:none}.hero-fit{transform:none!important}[data-room] img{filter:none!important}`}</style>
         </noscript>
       </head>
       <body>

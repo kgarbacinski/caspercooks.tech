@@ -36,8 +36,8 @@ const ThemeContext = createContext<ThemeContextType | undefined>(undefined)
 
 /** Oś czasu przełączenia w ms — komponenty liczą swoje animacje względem początku fazy. */
 export const SWITCH = {
-  inplace: { covered: 960, entering: 1020, done: 2900 },
-  curtain: { sheetIn: 0, covered: 560, sheetOut: 900, entering: 1150, done: 3200 },
+  inplace: { covered: 960, entering: 1020, done: 3200 },
+  curtain: { sheetIn: 0, covered: 560, sheetOut: 900, entering: 1150, done: 3550 },
   /** trwanie fazy "entering" rozpisane dla dioramy (od początku fazy) */
   enter: { popUp: 0, figure: 380, lights: 700 },
   /** trwanie fazy "leaving" (tryb inplace) */

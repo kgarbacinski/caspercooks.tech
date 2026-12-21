@@ -540,20 +540,113 @@ body.founder-mode {
   .letter-fold[data-fold='unfolding'] .letter-fold__flap--bottom {
     transition-delay: 0.1s;
   }
-  .letter-fold[data-fold='reveal'] .letter-fold__flap {
-    opacity: 0;
-    transition: opacity 0.34s ease, transform 0.12s ease-out;
-  }
   .letter-fold__face {
     position: absolute;
     inset: 0;
+    -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
     background-color: #f1e5cc;
+  }
+  .letter-fold__face--front {
+    overflow: hidden;
+  }
+  .letter-fold__face--front > form {
+    position: absolute;
+    left: 0;
+    right: 0;
+  }
+  .letter-fold__flap--top .letter-fold__face--front > form {
+    top: 0;
+  }
+  .letter-fold__flap--bottom .letter-fold__face--front > form {
+    bottom: 0;
+  }
+  /* odwrót znika, gdy skrzydło mija pion (Safari nie zawsze chowa go samym backface-visibility) */
+  .letter-fold[data-fold='unfolding'] .letter-fold__face--back,
+  .letter-fold[data-fold='reveal'] .letter-fold__face--back {
+    visibility: hidden;
+    transition: visibility 0s 0.34s;
+  }
+  .letter-fold[data-fold='unfolding'] .letter-fold__flap--bottom .letter-fold__face--back {
+    transition-delay: 0.44s;
+  }
+  /* odginane skrzydło łapie światło dopiero, gdy leży płasko */
+  .letter-fold__face--front::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: #3a2414;
+    opacity: 0.45;
+  }
+  .letter-fold[data-fold='unfolding'] .letter-fold__face--front::after,
+  .letter-fold[data-fold='reveal'] .letter-fold__face--front::after {
+    opacity: 0;
+    transition: opacity 0.8s ease-out;
   }
   .letter-fold__face--back {
     transform: rotateX(180deg);
     background: linear-gradient(180deg, #dcc9a4, #e9d9b8 30%, #d3bd95);
     box-shadow: 0 0 0 1px rgba(90, 62, 40, 0.3), 0 14px 26px rgba(0, 0, 0, 0.35);
+  }
+  /* ——— hero na telefonie: cała wyspa w kadrze na czas wejścia, potem zbliżenie ——— */
+  @media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
+    .hero-fit {
+      transform-origin: var(--fx, 5%) 56%;
+      transition: transform 0.95s cubic-bezier(0.5, 0, 0.15, 1);
+    }
+    .hero-fit[data-fit] {
+      transform: scale(0.606);
+    }
+  }
+
+  /* ——— uliczka marek: sklep wstaje jak książka pop-up, markiza opada na zawiasie, tabliczka się odchyla ——— */
+  .shop {
+    --d: calc(var(--i, 0) * 130ms);
+    perspective: 1100px;
+  }
+  .shop__front {
+    transform-origin: 50% 100%;
+    transition: transform 0.85s cubic-bezier(0.25, 1.45, 0.45, 1) var(--d), filter 0.7s ease calc(var(--d) + 0.15s);
+  }
+  .shop__awning {
+    transform-origin: 50% 24.6%;
+    clip-path: polygon(14% 24.4%, 86.2% 24.4%, 89% 37%, 89% 45.6%, 11.2% 45.6%, 11.2% 37%);
+    transition: transform 0.75s cubic-bezier(0.3, 1.7, 0.5, 1) calc(var(--d) + 0.5s);
+  }
+  .shop__wall {
+    clip-path: polygon(14.4% 24.8%, 85.8% 24.8%, 88.6% 37%, 88.8% 45.2%, 11.4% 45.2%, 11.4% 37%);
+    /* odcień ściany z grafiki: ciepło przy latarniach, niżej półcień jak pod markizą */
+    background: linear-gradient(180deg, transparent 38%, rgba(120, 66, 26, 0.35) 45.2%), linear-gradient(90deg, #d08d4c 11%, #e6c196 24%, #e6c196 76%, #d08d4c 89%);
+  }
+  .shop__plaque {
+    transform-origin: 50% 0;
+    transition: transform 0.7s cubic-bezier(0.3, 1.35, 0.5, 1) calc(var(--d) + 0.32s);
+  }
+  .shop[data-shut] .shop__front {
+    transform: rotateX(84deg);
+    filter: brightness(0.35);
+  }
+  .shop[data-shut] .shop__awning {
+    transform: perspective(700px) rotateX(96deg);
+  }
+  .shop[data-shut] .shop__plaque {
+    transform: rotateX(-88deg);
+  }
+
+  /* pieczątka marki na teczce: wbija się razem z przyklejeniem karteczki */
+  .folder[data-stamp='up'] .stamp-logo {
+    opacity: 0;
+    transform: rotate(14deg) scale(1.9);
+  }
+  .folder .stamp-logo {
+    transition: filter 0.4s, transform 0.32s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.14s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .shop *,
+    .folder .stamp-logo {
+      transition: none !important;
+    }
   }
   .env-back {
     background: #b68b5c;

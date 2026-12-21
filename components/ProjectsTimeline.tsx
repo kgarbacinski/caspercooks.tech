@@ -216,7 +216,7 @@ const TILTS = [-1.2, 0.8, -0.6, 1.1, -0.9, 0.5]
  * Z lewej strony teczka odwraca się z powrotem. W środkowych ~70% ekranu stoi nieruchomo (czyta się bez ruchu).
  * Sam transform liczony z tej samej wartości co przejazd rzędu — bez osobnych pętli i sprężyn.
  */
-function FolderSlot({ x, scale, still, children }: { x: MotionValue<number>; scale: number; still: boolean; children: (note: boolean) => ReactNode }) {
+function FolderSlot({ x, scale, order, still, children }: { x: MotionValue<number>; scale: number; order: string; still: boolean; children: (note: boolean) => ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const geo = useRef({ c: 0, w: 1440 })
   const tick = useMotionValue(0)
@@ -232,7 +232,8 @@ function FolderSlot({ x, scale, still, children }: { x: MotionValue<number>; sca
     measure()
     window.addEventListener('resize', measure)
     return () => window.removeEventListener('resize', measure)
-  }, [scale, tick])
+    // order: po przełączeniu DEV ⇄ CEO teczki zmieniają kolejność, więc i miejsce w rzędzie
+  }, [scale, tick, order])
   // położenie środka teczki: −1 = lewa krawędź ekranu, 1 = prawa
   const pos = useTransform([x, tick], ([v]: number[]) => ((geo.current.c + v) / geo.current.w) * 2 - 1)
   const rotateY = useTransform(pos, [-1.25, -0.72, 0.7, 1.3], still ? [0, 0, 0, 0] : [38, 0, 0, -52])
@@ -259,6 +260,7 @@ function Folder({ p, i, active, note = true }: { p: Project; i: number; active: 
   return (
     <article
       data-deep={p.slug}
+      data-stamp={note ? undefined : 'up'}
       className={`folder group relative shrink-0 w-[82vw] max-w-[26.25rem] sm:w-[26.25rem] lg:w-[25rem] xl:w-[26.875rem] ${isDev ? 'folder-dev' : 'folder-ceo'} ${active ? '' : 'folder-other'}`}
       style={{ rotate: `${TILTS[i % TILTS.length]}deg` }}
     >
@@ -473,7 +475,7 @@ export default function ProjectsTimeline() {
                     </span>
                   </div>
                 )}
-                <FolderSlot x={x} scale={fit.s} still={reduce}>
+                <FolderSlot x={x} scale={fit.s} order={`${theme}-${i}`} still={reduce}>
                   {(note) => <Folder p={p} i={i} active={p.type === theme} note={note && (reduce || arrived)} />}
                 </FolderSlot>
               </div>
