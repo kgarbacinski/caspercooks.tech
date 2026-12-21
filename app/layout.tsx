@@ -58,6 +58,10 @@ export default function RootLayout({
               "try{history.scrollRestoration='manual'}catch(e){}['touchstart','wheel','keydown'].forEach(function(t){addEventListener(t,function(){window.__userScrolled=true},{once:true,passive:true})})",
           }}
         />
+        {/* bez JS: elementy czekające na animację wejścia są od razu widoczne, a pokoje wyspy stoją */}
+        <noscript>
+          <style>{`[style*="opacity:0;"],[style$="opacity:0"]{opacity:1!important}main [style*="transform"]:not([style*="-50%"]){transform:none!important}main [style*="-50%"][style*="rotateX"]{transform:translateX(-50%)!important}[data-shade]{display:none}[data-room] img{filter:none!important}`}</style>
+        </noscript>
       </head>
       <body>
         <ThemeProvider>

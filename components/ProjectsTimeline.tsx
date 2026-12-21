@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import Image from 'next/image'
-import { motion, useInView, useMotionValueEvent, useTransform } from 'framer-motion'
+import { motion, useInView, useMotionValue, useMotionValueEvent, useTransform } from 'framer-motion'
+import type { MotionValue } from 'framer-motion'
 import { usePageScrollProgress } from '@/hooks/usePageScroll'
 import { useReducedMotion } from '@/hooks/useSafeReducedMotion'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -208,7 +210,51 @@ const projects: Project[] = [
 const hash = (p: Project) => ((p.id * 2654435761) >>> 0).toString(16).slice(0, 7)
 const TILTS = [-1.2, 0.8, -0.6, 1.1, -0.9, 0.5]
 
-function Folder({ p, i, active }: { p: Project; i: number; active: boolean }) {
+/**
+ * Miejsce teczki w przypiętym przejeździe: teczka wyjeżdża z archiwum bokiem (obrócona na grzbiecie), przy
+ * wejściu w pole czytania staje frontem, a żółta karteczka z efektem odgina się znad taśmy i przykleja.
+ * Z lewej strony teczka odwraca się z powrotem. W środkowych ~70% ekranu stoi nieruchomo (czyta się bez ruchu).
+ * Sam transform liczony z tej samej wartości co przejazd rzędu — bez osobnych pętli i sprężyn.
+ */
+function FolderSlot({ x, scale, still, children }: { x: MotionValue<number>; scale: number; still: boolean; children: (note: boolean) => ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const geo = useRef({ c: 0, w: 1440 })
+  const tick = useMotionValue(0)
+  useEffect(() => {
+    const measure = () => {
+      const el = ref.current
+      const track = el?.closest<HTMLElement>('[data-track]')
+      if (!el || !track || !el.offsetWidth) return
+      const pad = track.parentElement ? parseFloat(getComputedStyle(track.parentElement).paddingLeft) || 0 : 0
+      geo.current = { c: pad + (docLeft(el) - docLeft(track) + el.offsetWidth / 2) * scale, w: window.innerWidth }
+      tick.set(tick.get() + 1)
+    }
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [scale, tick])
+  // położenie środka teczki: −1 = lewa krawędź ekranu, 1 = prawa
+  const pos = useTransform([x, tick], ([v]: number[]) => ((geo.current.c + v) / geo.current.w) * 2 - 1)
+  const rotateY = useTransform(pos, [-1.25, -0.72, 0.7, 1.3], still ? [0, 0, 0, 0] : [38, 0, 0, -52])
+  const z = useTransform(pos, [-1.25, -0.72, 0.7, 1.3], still ? [0, 0, 0, 0] : [-120, 0, 0, -190])
+  const shade = useTransform(pos, [-1.25, -0.72, 0.7, 1.3], still ? [0, 0, 0, 0] : [0.45, 0, 0, 0.6])
+  const [note, setNote] = useState(true)
+  useMotionValueEvent(pos, 'change', (v) => setNote(still || v < 0.74))
+  return (
+    <motion.div ref={ref} className="relative" style={{ rotateY, z, transformPerspective: 1300 }}>
+      {children(note)}
+      {/* teczka obrócona od lampy ciemnieje */}
+      <motion.span data-shade="" aria-hidden="true" className="absolute inset-x-0 top-7 bottom-10 bg-night pointer-events-none" style={{ opacity: shade }} />
+    </motion.div>
+  )
+}
+const docLeft = (el: HTMLElement) => {
+  let t = 0
+  for (let n: HTMLElement | null = el; n; n = n.offsetParent as HTMLElement | null) t += n.offsetLeft
+  return t
+}
+
+function Folder({ p, i, active, note = true }: { p: Project; i: number; active: boolean; note?: boolean }) {
   const isDev = p.type === 'developer'
   return (
     <article
@@ -257,12 +303,14 @@ function Folder({ p, i, active }: { p: Project; i: number; active: boolean }) {
         </div>
       </div>
       {/* impact na żółtej karteczce przyklejonej do teczki */}
+      <div className="note-flap" data-up={note ? undefined : true} style={{ ['--i' as string]: i % 4 }}>
       <div className="sticky-note">
         <span className="block font-mono text-xs uppercase tracking-[0.2em] text-ink/55 mb-1">Impact &amp; Results</span>
         <span className="block text-[13.5px] leading-snug text-ink">
           {p.impact ||
             'Successfully delivered complex solution with high code quality and performance. Collaborated with cross-functional teams to exceed client expectations.'}
         </span>
+      </div>
       </div>
     </article>
   )
@@ -285,6 +333,25 @@ export default function ProjectsTimeline() {
   const rowInView = useInView(rowRef, { once: true, margin: '-40px 0px' })
   useEffect(() => {
     if (rowRef.current) rowRef.current.scrollLeft = 0
+  }, [theme])
+  // telefon: karteczka z efektem przykleja się, gdy teczka stoi w kadrze (raz, bez zdarzeń scroll)
+  const [noted, setNoted] = useState<Set<number>>(() => new Set(Array.from({ length: 20 }, (_, i) => i)))
+  useEffect(() => {
+    const row = rowRef.current
+    if (!row || !row.offsetWidth || !('IntersectionObserver' in window)) return
+    const notes = [...row.querySelectorAll<HTMLElement>('.note-flap')]
+    setNoted(new Set())
+    const io = new IntersectionObserver(
+      (es) => {
+        const hit = es.filter((e) => e.isIntersecting)
+        if (!hit.length) return
+        hit.forEach((e) => io.unobserve(e.target))
+        setNoted((s) => new Set([...s, ...hit.map((e) => notes.indexOf(e.target as HTMLElement))]))
+      },
+      { threshold: 0.7 },
+    )
+    notes.forEach((n) => io.observe(n))
+    return () => io.disconnect()
   }, [theme])
   const trackRef = useRef<HTMLDivElement>(null)
   const headRef = useRef<HTMLDivElement>(null)
@@ -346,6 +413,11 @@ export default function ProjectsTimeline() {
   // bez dodatkowej sprężyny: scroll wygładza już Lenis (podwójne wygładzanie = opóźnienie)
   const x = useTransform(scrollYProgress, [0.08, 0.96], [0, -dist])
   const [idx, setIdx] = useState(0)
+  // karteczki przyklejają się, gdy rząd teczek naprawdę jest na ekranie
+  const lineSeen = useInView(lineRef, { once: true })
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  const arrived = lineSeen || !mounted // bez JS karteczki są po prostu przyklejone
   useMotionValueEvent(scrollYProgress, 'change', (v) => setIdx(Math.min(ordered.length - 1, Math.floor(v * ordered.length))))
 
   // compact = przypięta scena na desktopie: na niskim ekranie mniejszy tytuł i bez drugiego wiersza leadu
@@ -391,7 +463,7 @@ export default function ProjectsTimeline() {
           </div>
           <div data-rwd-carousel className="pl-[max(2rem,calc((100vw-72rem)/2+2rem))] pt-6" style={fit.h ? { height: fit.h + 24 } : undefined}>
           {/* przesunięcie idzie 1:1 za scrollem (także przy reduced motion — inaczej teczki za kadrem byłyby nieosiągalne) */}
-          <motion.div ref={trackRef} className="flex items-start gap-10 w-max" style={{ x, scale: fit.s, transformOrigin: '0 0' }}>
+          <motion.div ref={trackRef} data-track className="flex items-start gap-10 w-max" style={{ x, scale: fit.s, transformOrigin: '0 0' }}>
             {ordered.map((p, i) => (
               <div key={p.id} className="flex items-start gap-10">
                 {i === mine.length && (
@@ -401,7 +473,9 @@ export default function ProjectsTimeline() {
                     </span>
                   </div>
                 )}
-                <Folder p={p} i={i} active={p.type === theme} />
+                <FolderSlot x={x} scale={fit.s} still={reduce}>
+                  {(note) => <Folder p={p} i={i} active={p.type === theme} note={note && (reduce || arrived)} />}
+                </FolderSlot>
               </div>
             ))}
           </motion.div>
@@ -439,12 +513,15 @@ export default function ProjectsTimeline() {
             <motion.div
               key={p.id}
               // snap-stop: szybki flick przesuwa o jedną teczkę (na tablecie przelatywał po 4) — czyta się po kolei
-              className="snap-start [scroll-snap-stop:always]"
+              // ograniczony ruch: teczki widoczne od razu (wcześniej zostawały na opacity 0 z pierwszego renderu)
+              className="snap-start [scroll-snap-stop:always] motion-reduce:!opacity-100 motion-reduce:![transform:none]"
               initial={reduce ? false : { opacity: 0, y: 30 }}
               animate={rowInView ? { opacity: 1, y: 0 } : undefined}
               transition={{ duration: 0.6, ease: EASE, delay: Math.min(i, 3) * 0.06 }}
             >
-              <Folder p={p} i={i} active={p.type === theme} />
+              <div className="folder-swipe">
+                <Folder p={p} i={i} active={p.type === theme} note={reduce || noted.has(i)} />
+              </div>
             </motion.div>
           ))}
         </div>

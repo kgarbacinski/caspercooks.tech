@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, MutableRefObject, RefObject } from 'react'
 import EffectBoundary from '@/components/ui/EffectBoundary'
+import { LAMP_GLSL } from './paperLight'
 
 /**
  * Pokój 2.5D: ta sama grafika pokoju + mapa głębi z AI (Depth Anything V2, casper-room/v3/depth.py)
@@ -17,10 +18,13 @@ import EffectBoundary from '@/components/ui/EffectBoundary'
  *    paralaksy to średnia głębia pod ich sprite'ami, a same sprite'y są "zamrożone" (maska w shaderze),
  *    więc nic się nie rozjeżdża,
  *  - opcjonalny kontur (papierowa krawędź przy hoverze) liczony z alfy PRZESUNIĘTEGO obrazu,
+ *  - `light`: lampa nad pokojem (ten sam kontekst GL): jasność i cienie z mapy głębi rysowane na osobny,
+ *    przezroczysty canvas rodzica, który leży NAD żywymi animacjami pokoju,
  *  - `followers`: elementy DOM stojące przed pokojem (figurka) przesuwane jak obiekty o danej głębi.
  */
 
-export type DepthTarget = { x: number; y: number }
+/** k: mnożnik siły lampy (tylko cel światła) */
+export type DepthTarget = { x: number; y: number; k?: number }
 
 type Props = {
   src: string
@@ -40,6 +44,8 @@ type Props = {
   /** papierowa krawędź po konturze (hover w hero) */
   rim?: boolean
   followers?: { el: RefObject<HTMLElement | null>; depth: number }[]
+  /** lampa: canvas nad pokojem, siła 0..1 i cel w [-1, 1] (domyślnie ten sam co `target`) */
+  light?: { canvas: RefObject<HTMLCanvasElement | null>; k: number; target?: MutableRefObject<DepthTarget> }
   /** klasy/styl <img> i canvasa (filtry jasności itp.) */
   className?: string
   style?: CSSProperties
@@ -76,6 +82,27 @@ void main(){
     c=vec4(c.rgb+rc*rim*(1.-c.a),c.a+rim*(1.-c.a));
   }
   gl_FragColor=c;
+}`
+
+// lampa: wynik to warstwa do nałożenia na gotowy pokój — alfa przyciemnia cień, rgb dodaje ciepłe światło
+const FL = `precision highp float;
+varying vec2 v;
+uniform sampler2D uTex,uDep;
+uniform vec2 uOff;
+uniform vec3 uL;
+uniform float uRef,uAsp,uK;
+uniform vec4 uFz[8];
+uniform int uN;
+${LAMP_GLSL}
+float frz(vec2 q){float f=0.;for(int i=0;i<8;i++){if(i>=uN)break;vec4 r=uFz[i];vec2 d=max(r.xy-q,q-r.zw);f=max(f,1.-smoothstep(0.,.035,max(d.x,d.y)));}return f;}
+void main(){
+  vec2 q=v-uOff*(texture2D(uDep,v).r-uRef)*(1.-frz(v));
+  vec4 c=texture2D(uTex,q);
+  float lit=lampAt(uDep,q,uL,uAsp);
+  float glow=smoothstep(.72,.95,max(c.r,max(c.g,c.b)));
+  float dark=uK*.66*(1.-smoothstep(.0,.62,lit))*(1.-.75*glow);
+  vec3 add=c.rgb*vec3(1.,.8,.55)*smoothstep(.3,.95,lit)*uK*.55;
+  gl_FragColor=vec4(add,dark*c.a);
 }`
 
 // głębia pod elementami (średnia) — czytana z małej kopii mapy na CPU
@@ -141,7 +168,7 @@ export default function DepthRoom(props: Props) {
   )
 }
 
-function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, amp = 0.05, freeze, rim, followers, className = '', style, imgProps, pad = 0, onLive }: Props) {
+function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, amp = 0.05, freeze, rim, followers, className = '', style, imgProps, pad = 0, onLive, light }: Props) {
   const [gl, setGl] = useState(false) // canvas zamontowany
   const imgRef = useRef<HTMLImageElement>(null)
   // sizes = faktyczna szerokość <img> w px (tylko rośnie — bez podmiany na mniejszy plik)
@@ -177,6 +204,8 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
   const activeRef = useRef(active)
   activeRef.current = active
   const kick = useRef<() => void>(() => {})
+  const lightRef = useRef(light)
+  lightRef.current = light
   const onLiveRef = useRef(onLive)
   onLiveRef.current = onLive
   useEffect(() => onLiveRef.current?.(live), [live])
@@ -217,6 +246,8 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
     let rimDrawn = -1
     let ready = false
     let uRef = 0.5
+    const lamp = { x: 0, y: 0, k: 0 } // lampa: własne, wolniejsze wygładzanie
+    const lampDrawn = { x: 9, y: 9, k: 0 }
     let fz: number[][] = []
     const fol = (followers ?? []).map((f) => ({ ...f, px: 0 }))
 
@@ -228,15 +259,26 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
       return o
     }
     let prog: WebGLProgram
+    let progL: WebGLProgram | null = null
     try {
       const p = g.createProgram()
       if (!p) throw new Error('webgl: createProgram')
       g.attachShader(p, sh(g.VERTEX_SHADER, VS))
       g.attachShader(p, sh(g.FRAGMENT_SHADER, FS))
+      g.bindAttribLocation(p, 0, 'p')
       g.linkProgram(p)
       if (!g.getProgramParameter(p, g.LINK_STATUS) && !g.isContextLost()) throw new Error('webgl: link')
-      g.useProgram(p)
       prog = p
+      // osobny shader lampy; gdyby się nie skompilował, pokój działa bez niej
+      const l = lightRef.current ? g.createProgram() : null
+      if (l) {
+        g.attachShader(l, sh(g.VERTEX_SHADER, VS))
+        g.attachShader(l, sh(g.FRAGMENT_SHADER, FL))
+        g.bindAttribLocation(l, 0, 'p')
+        g.linkProgram(l)
+        if (g.getProgramParameter(l, g.LINK_STATUS)) progL = l
+      }
+      g.useProgram(p)
     } catch {
       // brak zasobów GL (limit kontekstów, utracony kontekst) — zostaje zwykły obrazek
       g.getExtension('WEBGL_lose_context')?.loseContext()
@@ -259,6 +301,15 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
     const uFz = U('uFz')
     g.uniform1i(U('uTex'), 0)
     g.uniform1i(U('uDep'), 1)
+
+    const uLamp: Record<string, WebGLUniformLocation | null> = {}
+    if (progL) {
+      g.useProgram(progL)
+      for (const n of ['uOff', 'uL', 'uRef', 'uAsp', 'uK', 'uFz', 'uN']) uLamp[n] = g.getUniformLocation(progL, n)
+      g.uniform1i(g.getUniformLocation(progL, 'uTex'), 0)
+      g.uniform1i(g.getUniformLocation(progL, 'uDep'), 1)
+      g.useProgram(prog)
+    }
 
     const tex = (unit: number, im: HTMLImageElement, premul: boolean) => {
       const t = g.createTexture()
@@ -311,8 +362,43 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
       uRef = px ? meanDepth(px, rects) : 0.5
     }
 
+    // lampa: rysowana w rogu tego samego canvasa i kopiowana na warstwę nad animacjami, zanim pokój
+    // zostanie narysowany na nowo (jeden kontekst GL na pokój). Miękkie cienie → wystarcza 1 px na px CSS.
+    const drawLamp = () => {
+      const out = lightRef.current?.canvas.current
+      if (!progL || !out) return
+      const w = Math.min(cv.width, Math.round(cv.offsetWidth * (1 - 2 * pad)))
+      const h = Math.min(cv.height, Math.round(cv.offsetHeight * (1 - 2 * pad)))
+      if (w < 2 || h < 2) return
+      if (out.width !== w || out.height !== h) {
+        out.width = w
+        out.height = h
+      }
+      const c2 = out.getContext('2d')
+      if (!c2) return
+      c2.clearRect(0, 0, w, h)
+      if (lamp.k < 0.004) return
+      const asp = h / w
+      g.useProgram(progL)
+      g.viewport(0, 0, w, h)
+      g.uniform2f(uLamp.uOff, cur.x * amp, (cur.y * amp) / asp)
+      g.uniform1f(uLamp.uRef, uRef)
+      g.uniform1f(uLamp.uAsp, asp)
+      g.uniform1f(uLamp.uK, lamp.k)
+      g.uniform3f(uLamp.uL, 0.5 + lamp.x * 0.56, 0.44 + lamp.y * 0.44, 0.74)
+      g.uniform1i(uLamp.uN, fz.length)
+      if (fz.length) g.uniform4fv(uLamp.uFz, new Float32Array(fz.flat().concat(Array(32 - fz.length * 4).fill(0))))
+      g.clearColor(0, 0, 0, 0)
+      g.clear(g.COLOR_BUFFER_BIT)
+      g.drawArrays(g.TRIANGLE_STRIP, 0, 4)
+      c2.drawImage(cv, 0, cv.height - h, w, h, 0, 0, w, h)
+      g.useProgram(prog)
+      g.viewport(0, 0, cv.width, cv.height)
+    }
+
     const draw = () => {
       if (dead || g.isContextLost()) return
+      drawLamp()
       g.uniform2f(uOff, cur.x * amp, cur.y * amp * (cv.offsetWidth / Math.max(1, cv.offsetHeight)))
       g.uniform1f(uRefL, uRef)
       g.uniform1f(uRimL, rim ? rimCur : 0)
@@ -340,7 +426,17 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
       const t = activeRef.current ? target.current : { x: 0, y: 0 }
       cur.x += (t.x - cur.x) * 0.09
       cur.y += (t.y - cur.y) * 0.09
-      const still = Math.abs(t.x - cur.x) < 0.002 && Math.abs(t.y - cur.y) < 0.002 && (activeRef.current || rimCur === 0)
+      const li = lightRef.current
+      const lt = li?.target?.current ?? target.current
+      if (activeRef.current) {
+        lamp.x += (lt.x - lamp.x) * 0.12
+        lamp.y += (lt.y - lamp.y) * 0.12
+      }
+      const kt = activeRef.current && li ? li.k * (lt.k ?? 1) : 0
+      lamp.k += (kt - lamp.k) * (kt ? 0.07 : 0.16)
+      if (Math.abs(kt - lamp.k) < 0.006) lamp.k = kt
+      const lampMoved = Math.abs(lamp.x - lampDrawn.x) + Math.abs(lamp.y - lampDrawn.y) > 0.002 || lamp.k !== lampDrawn.k
+      const still = lamp.k === kt && Math.abs(t.x - cur.x) < 0.002 && Math.abs(t.y - cur.y) < 0.002 && (activeRef.current || rimCur === 0)
       if (still) {
         cur.x = t.x
         cur.y = t.y
@@ -349,8 +445,11 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
       const rt = activeRef.current ? 0.9 : 0
       rimCur += (rt - rimCur) * 0.35
       if (Math.abs(rt - rimCur) < 0.01) rimCur = rt
-      if (cur.x !== drawn.x || cur.y !== drawn.y || rimCur !== rimDrawn) {
+      if (cur.x !== drawn.x || cur.y !== drawn.y || rimCur !== rimDrawn || (progL && lampMoved)) {
         draw()
+        lampDrawn.x = lamp.x
+        lampDrawn.y = lamp.y
+        lampDrawn.k = lamp.k
         drawn.x = cur.x
         drawn.y = cur.y
         rimDrawn = rimCur
@@ -427,6 +526,8 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
       ro.disconnect()
       cv.removeEventListener('webglcontextlost', onLost)
       for (const f of fol) if (f.el.current) f.el.current.style.transform = ''
+      const lc = lightRef.current?.canvas.current
+      lc?.getContext('2d')?.clearRect(0, 0, lc.width, lc.height)
       g.getExtension('WEBGL_lose_context')?.loseContext()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

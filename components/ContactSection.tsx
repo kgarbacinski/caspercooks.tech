@@ -7,6 +7,7 @@ import { FaEnvelope, FaLinkedin, FaGithub, FaUserTie, FaRocket, FaComments } fro
 import { FaXTwitter } from 'react-icons/fa6' // ikona X zamiast starego ptaka
 import { SectionHeader, EASE } from '@/components/ui/Section'
 import { useTheme } from '@/contexts/ThemeContext'
+import LetterFold from '@/components/ui/LetterFold'
 
 /**
  * Kontakt = list i koperta. Formularz to kartka listowa (kremowy papier w linie),
@@ -186,11 +187,8 @@ export default function ContactSection() {
             <motion.div
               className="letter relative"
               style={{ transformOrigin: '50% 0%' }}
-              initial={reduce ? false : { opacity: 0, y: 40, rotateX: -20 }}
-              whileInView={{ opacity: 1, y: 0, rotateX: 0 }}
-              viewport={{ once: true, margin: '-80px' }}
-              transition={{ duration: 0.9, ease: EASE }}
             >
+              <LetterFold>
               <form onSubmit={handleSubmit} className="letter-paper p-5 [@media(min-width:400px)_and_(max-width:639px)]:p-6 sm:p-10" aria-describedby={error ? 'contact-error' : undefined}>
                 {/* wąski telefon: adresat nad znaczkami (w jednym wierszu znaczki wypychały kartkę poza ekran) */}
                 <div className="flex flex-col [@media(min-width:420px)]:flex-row items-start justify-between gap-4 [@media(min-width:420px)]:gap-6 mb-8">
@@ -313,6 +311,7 @@ export default function ContactSection() {
                   {isSubmitting ? 'Sending message…' : submitted ? 'Message sent.' : ''}
                 </p>
               </form>
+              </LetterFold>
             </motion.div>
 
             {/* potwierdzenie po odlocie koperty */}

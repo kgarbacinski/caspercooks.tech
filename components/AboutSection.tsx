@@ -268,16 +268,21 @@ export default function AboutSection() {
   // opuszcza ją z widoku z góry na wprost; figurka stoi przed pokojem, więc przesuwa się najmocniej
   const peek = useRef<DepthTarget>({ x: 0, y: 0 })
   const cursor = useRef({ x: 0, y: 0 })
+  // lampa w pokoju: przechodzi z lewej na prawą z kolejnymi notatkami i reaguje na kursor
+  const lamp = useRef<DepthTarget>({ x: -1, y: -0.3, k: 0 })
+  const lampCv = useRef<HTMLCanvasElement>(null)
   const roomLayer = useRef<HTMLDivElement>(null)
   const figEl = useRef<HTMLDivElement>(null)
   const aim = () => {
     // do chwili podmiany z hero (pokój przyjeżdża z wyspy jako płaski obraz) widok stoi na wprost
     if (shown.get() < 1) {
       peek.current = { x: 0, y: 0 }
+      lamp.current = { x: -0.9, y: -0.3, k: 0 }
       return
     }
     const p = scrollYProgress.get()
     peek.current = { x: cursor.current.x, y: Math.max(-1, Math.min(1, cursor.current.y * 0.55 + (0.5 - p) * 0.9)) }
+    lamp.current = { x: Math.max(-1, Math.min(1, (p - 0.5) * 1.5 + cursor.current.x * 0.6)), y: Math.max(-1, Math.min(1, -0.25 + cursor.current.y * 0.5)), k: 1 }
   }
   useMotionValueEvent(scrollYProgress, 'change', aim)
   useMotionValueEvent(shown, 'change', aim)
@@ -299,9 +304,12 @@ export default function AboutSection() {
   const mInView = useInView(mRoom)
   const mPeek = useRef<DepthTarget>({ x: 0, y: 0 })
   const mLayer = useRef<HTMLDivElement>(null)
+  const mLamp = useRef<DepthTarget>({ x: -0.9, y: -0.3, k: 1 })
+  const mLampCv = useRef<HTMLCanvasElement>(null)
   const mProg = usePageScrollProgress(mRoom, ['start end', 'end start'])
   useMotionValueEvent(mProg, 'change', (v) => {
     mPeek.current = { x: 0, y: Math.max(-1, Math.min(1, (0.5 - v) * 2.2)) }
+    mLamp.current = { x: Math.max(-1, Math.min(1, (v - 0.5) * 3)), y: -0.3, k: 1 }
   })
 
   return (
@@ -347,6 +355,7 @@ export default function AboutSection() {
                       active={sceneInView && !reduce}
                       amp={0.034}
                       freeze={roomLayer}
+                      light={{ canvas: lampCv, k: 0.8, target: lamp }}
                       followers={[{ el: figEl, depth: 1.12 }]}
                       imgProps={{ alt: `${room.label} — a papercraft room from the diorama`, loading: 'lazy' }}
                       className="block w-full h-auto drop-shadow-[0_40px_40px_rgba(0,0,0,0.7)]"
@@ -355,6 +364,7 @@ export default function AboutSection() {
                     />
                     {/* ten sam stan ekranów co w hero (wspólny model) — podmiana przy wjeździe kamery jest niewidoczna */}
                     {!reduce && <RoomAmbient world={KEY[story]} room={0} run={sceneInView} show hi />}
+                    {!reduce && <canvas ref={lampCv} aria-hidden="true" width={1} height={1} className="absolute inset-0 w-full h-full pointer-events-none" />}
                     </div>
                   </motion.div>
                 </AnimatePresence>
@@ -382,6 +392,8 @@ export default function AboutSection() {
                   {String(Math.min(active + 1, s.notes.length)).padStart(2, '0')} / {String(s.notes.length).padStart(2, '0')}
                 </span>
               </div>
+              {/* kartka spada na stos od strony widza: cała nieprzezroczysta od pierwszych klatek (wcześniej dwie
+                  notatki przenikały i czytało się dwa teksty naraz), cień pod nią schodzi się w chwili przypięcia */}
               {/* stos notatek jako siatka jednokomórkowa: wysokość = najdłuższa notatka + miejsce na przesunięcia
                   stosu (bez sztywnego 34vh, które zostawiało pustą dziurę nad biletami) */}
               <div className="relative grid pb-14">
@@ -397,12 +409,24 @@ export default function AboutSection() {
                         reduce
                           ? { opacity: depth === 0 ? 1 : 0 }
                           : shown
-                            ? { opacity: depth > 2 ? 0 : 1, y: depth * 16, scale: 1 - depth * 0.045, rotateX: 0, filter: `brightness(${1 - depth * 0.16})` }
-                            : { opacity: 0, y: 90, scale: 1.04, rotateX: -35, filter: 'brightness(1)' }
+                            ? { opacity: depth > 2 ? 0 : 1, y: depth * 16, x: 0, scale: 1 - depth * 0.045, rotateX: 0, rotate: 0 }
+                            : { opacity: 0, y: -70, x: 46, scale: 1.22, rotateX: 34, rotate: i % 2 ? 9 : -8 }
                       }
-                      transition={{ duration: 0.6, ease: EASE }}
+                      transition={
+                        shown
+                          ? { type: 'spring', stiffness: 210, damping: 21, mass: 0.8, opacity: { duration: 0.07 } }
+                          : { duration: 0.34, ease: [0.5, 0, 0.8, 0.4], opacity: { duration: 0.12, delay: 0.2 } }
+                      }
                       style={{ zIndex: 10 + i, transformOrigin: '50% 0%', transformPerspective: 900 }}
                     >
+                      {/* cień kartki (clip-path notatki obcina jej własny box-shadow): daleki w locie, ciasny po przypięciu */}
+                      <motion.div
+                        aria-hidden="true"
+                        className="absolute inset-x-[2%] top-[6%] bottom-0 bg-black blur-[14px]"
+                        initial={false}
+                        animate={shown ? { opacity: 0.55, y: 9, x: 0 } : { opacity: 0.2, y: 70, x: -34 }}
+                        transition={{ type: 'spring', stiffness: 210, damping: 21, mass: 0.8 }}
+                      />
                       <NoteCard note={n} i={i} total={s.notes.length} under={!reduce && depth > 0} />
                     </motion.div>
                   )
@@ -434,12 +458,14 @@ export default function AboutSection() {
               amp={0.07}
               // sprite'y animacji leżą na płaskiej warstwie DOM — paralaksa 2.5D ich nie rozjeżdża
               freeze={mLayer}
+              light={{ canvas: mLampCv, k: 0.85, target: mLamp }}
               imgProps={{ alt: `${room.label} — a papercraft room from the diorama`, loading: 'lazy' }}
               className="relative w-full h-auto drop-shadow-[0_30px_30px_rgba(0,0,0,0.7)]"
               style={{ aspectRatio: `${rb.w * 24} / ${rb.h * 12.24}` }}
             />
             {/* te same żywe animacje pokoju co w hero i w scenie desktopowej (ekrany z kodem / okna miasta…) */}
             {!reduce && <RoomAmbient world={KEY[story]} room={0} run={mInView} show lite hi />}
+            {!reduce && <canvas ref={mLampCv} aria-hidden="true" width={1} height={1} className="absolute inset-0 w-full h-full pointer-events-none" />}
           </div>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={`/diorama/v2/fig-${KEY[story]}.webp`} srcSet={FIG_SET(KEY[story])} sizes="(min-width: 640px) 150px, 28vw" alt="" aria-hidden="true" loading="lazy" className="absolute bottom-0 right-[-10%] h-[72%] w-auto" />

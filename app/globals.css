@@ -228,6 +228,17 @@ body.founder-mode {
     transform: rotate(-3deg);
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
   }
+  /* karteczka na zawiasie z taśmy: odgięta do widza (niewidoczna z tyłu) → przyklejona z lekkim odbiciem */
+  .note-flap {
+    transform: perspective(700px) rotateX(0deg);
+    transform-origin: 68% 0;
+    backface-visibility: hidden;
+    transition: transform 0.62s cubic-bezier(0.34, 1.5, 0.5, 1) calc(var(--i, 0) * 70ms);
+  }
+  .note-flap[data-up] {
+    transform: perspective(700px) rotateX(118deg);
+    transition: transform 0.3s ease-in;
+  }
   .folder:hover .sticky-note {
     transform: rotate(-1deg) translateY(-4px);
   }
@@ -277,6 +288,9 @@ body.founder-mode {
   .peg-tag-open {
     transform: rotate(0deg) translateY(-6px) scale(1.04);
     filter: drop-shadow(0 22px 16px rgba(0, 0, 0, 0.6)) drop-shadow(0 0 14px rgb(var(--accent-rgb) / 0.35));
+  }
+  [data-swing] .peg-tag {
+    animation: peg-swing 1.9s ease-out calc(var(--n, 0) * 55ms) both;
   }
   .peg-hole {
     position: absolute;
@@ -489,6 +503,58 @@ body.founder-mode {
     border-color: #b8461a;
     transform: rotate(-12deg);
   }
+  /* list złożony na trzy (LetterFold): arkusze nad kartką obracają się na zagięciach */
+  .letter-fold {
+    perspective: 1500px;
+    --cut: 33.333%;
+  }
+  .letter-fold[data-fold='folded'] .letter-fold__sheet,
+  .letter-fold[data-fold='unfolding'] .letter-fold__sheet {
+    clip-path: inset(var(--cut) -10% var(--cut) -10%);
+  }
+  .letter-fold__flap {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: var(--cut);
+    transform-style: preserve-3d;
+    pointer-events: none;
+  }
+  .letter-fold__flap--top {
+    top: 0;
+    transform-origin: 50% 100%;
+    transform: rotateX(-179deg);
+    z-index: 2;
+  }
+  .letter-fold__flap--bottom {
+    bottom: 0;
+    transform-origin: 50% 0;
+    transform: rotateX(178deg);
+    z-index: 1;
+  }
+  .letter-fold[data-fold='unfolding'] .letter-fold__flap,
+  .letter-fold[data-fold='reveal'] .letter-fold__flap {
+    transform: rotateX(0deg);
+    transition: transform 0.76s cubic-bezier(0.45, 0.05, 0.3, 1.12);
+  }
+  .letter-fold[data-fold='unfolding'] .letter-fold__flap--bottom {
+    transition-delay: 0.1s;
+  }
+  .letter-fold[data-fold='reveal'] .letter-fold__flap {
+    opacity: 0;
+    transition: opacity 0.34s ease, transform 0.12s ease-out;
+  }
+  .letter-fold__face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    background-color: #f1e5cc;
+  }
+  .letter-fold__face--back {
+    transform: rotateX(180deg);
+    background: linear-gradient(180deg, #dcc9a4, #e9d9b8 30%, #d3bd95);
+    box-shadow: 0 0 0 1px rgba(90, 62, 40, 0.3), 0 14px 26px rgba(0, 0, 0, 0.35);
+  }
   .env-back {
     background: #b68b5c;
     border-radius: 6px;
@@ -637,6 +703,34 @@ body.founder-mode {
   [data-dio] [data-cable-glow] {
     mix-blend-mode: normal !important;
   }
+}
+
+/* zawieszka po szarpnięciu: gasnące wahadło (osobna właściwość rotate, nie nadpisuje przechylenia i hovera) */
+@keyframes peg-swing {
+  0% { rotate: 0deg; }
+  14% { rotate: 13deg; }
+  34% { rotate: -9deg; }
+  54% { rotate: 5.5deg; }
+  72% { rotate: -3deg; }
+  88% { rotate: 1.2deg; }
+  100% { rotate: 0deg; }
+}
+
+/* telefon: teczka w rzędzie przesuwanym palcem staje frontem, wjeżdżając w kadr. Animacja sterowana przewijaniem
+   w samym CSS (bez JS w trakcie gestu); przeglądarka bez wsparcia pokazuje płaskie teczki jak dotąd. */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view(inline)) {
+    .folder-swipe {
+      animation: folder-swipe linear both;
+      animation-timeline: view(inline);
+      transform-origin: 0 50%;
+    }
+  }
+}
+@keyframes folder-swipe {
+  0% { transform: perspective(900px) rotateY(-46deg) scale(0.94); }
+  42%, 58% { transform: perspective(900px) rotateY(0deg) scale(1); }
+  100% { transform: perspective(900px) rotateY(20deg) scale(0.97); }
 }
 
 /* przycisk wysyłki: pieczęć "stempluje" w trakcie wysyłania, przy błędzie krótkie potrząśnięcie */

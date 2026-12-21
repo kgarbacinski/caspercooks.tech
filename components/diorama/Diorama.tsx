@@ -12,9 +12,11 @@ import { navigateTo } from '@/components/scrollNav'
 import Figure, { type FigureHandle } from './Figure'
 import Sparks from './Sparks'
 import PaperBurst from './PaperBurst'
+import PaperIntro from './PaperIntro'
 import RoomAmbient from './Ambient'
 import DepthRoom, { type DepthTarget } from './DepthRoom'
 import Cables from './Cables'
+import EffectBoundary from '@/components/ui/EffectBoundary'
 import { MQ } from '@/hooks/media'
 import { hold as holdAmbient } from './ambientClock'
 
@@ -27,7 +29,9 @@ import { hold as holdAmbient } from './ambientClock'
  *     wokół konturu świeci poświata w kolorze akcentu (maska = alfa pokoju),
  *   - przy przełączeniu DEV ⇄ CEO pokoje składają się jak książka pop-up i wyskakują
  *     już z nowego świata, a figurki zeskakują / wskakują,
- *   - intro strony: pokoje wyskakują, figurka spada, światła zapalają się pokój po pokoju.
+ *   - intro strony (PaperIntro): zamknięte pudełka rozkładają się na wyspie, nad nimi przelatuje papierowa
+ *     lampa z prawdziwymi cieniami, figurka spada, pokoje zapalają się za lampą,
+ *   - hover pokoju: kursor jest lampą, meble rzucają cień w drugą stronę (DepthRoom → light).
  */
 
 const ASPECT = `${FRAME.w} / ${FRAME.h}`
@@ -76,6 +80,11 @@ export default function Diorama() {
   const [surge, setSurge] = useState(0) // mocny impuls prądu w kablach
   const [ring, setRing] = useState(0) // fala od pieczęci po kliknięciu
   const panRef = useRef<HTMLDivElement>(null)
+  // wejście strony: off → wait (pudełka w canvasie jeszcze się ładują) → run (canvas gra, pokoje DOM ukryte)
+  // → swap (pokoje DOM już pod canvasem) → off
+  const [intro, setIntro] = useState<'off' | 'wait' | 'run' | 'swap'>('off')
+  const introAbort = useRef(false)
+  const lightCv = useRef<(HTMLCanvasElement | null)[]>([])
   // 2.5D "zajrzyj do środka": kursor nad pokojem → paralaksa z mapy głębi (desktop)
   const peek = useRef<DepthTarget>({ x: 0, y: 0 })
   const roomInner = useRef<(HTMLDivElement | null)[]>([])
@@ -232,7 +241,9 @@ export default function Diorama() {
         return
       }
       figRef.current?.hide()
-      enter(250)
+      // przewinięta strona (link do sekcji, szybki scroll): bez spektaklu, wyspa od razu wstaje
+      if (window.scrollY > 40) enter(0)
+      else setIntro('wait')
     })
     return () => {
       cancelled = true
@@ -240,6 +251,44 @@ export default function Diorama() {
     // tylko przy montażu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const introStart = useCallback(() => {
+    // pokoje DOM wstają i zapalają się w ukryciu (gotowe na podmianę)
+    setIntro('run')
+    setRooms(allRooms({ up: true, lit: true, flicker: false }))
+  }, [])
+  const introMark = useCallback(
+    (m: 'figure' | 'surge' | 'base') => {
+      if (m === 'surge') setSurge((v) => v + 1)
+      if (m === 'base') {
+        setBaseLit(true)
+        setSurge((v) => v + 1)
+      }
+      if (m === 'figure') {
+        figRef.current?.arrive()
+        at(500, () => {
+          if (bounceRef.current) animateBounce(bounceRef.current, { y: [0, 16, -6, 2, 0], scaleY: [1, 0.985, 1.006, 1, 1], rotateZ: [0, -0.7, 0.35, 0, 0] }, { duration: 0.75, ease: 'easeOut' })
+        })
+      }
+    },
+    [at, animateBounce, bounceRef],
+  )
+  const introDone = useCallback(() => {
+    setRooms(allRooms({ up: true, lit: true, flicker: false }))
+    setBaseLit(true)
+    if (introAbort.current) {
+      figRef.current?.show()
+      setIntro('off')
+      return
+    }
+    // dwie klatki zapasu: canvas znika dopiero, gdy pokoje DOM są namalowane pod nim
+    setIntro('swap')
+    at(90, () => setIntro('off'))
+  }, [at])
+  const introFail = useCallback(() => {
+    setIntro('off')
+    enter(0)
+  }, [enter])
 
   // choreografia przełączenia DEV ⇄ CEO
   useEffect(() => {
@@ -403,6 +452,7 @@ export default function Diorama() {
   // lewitacja zatrzymuje się, gdy kamera rusza (jej bieżące przesunięcie wchodzi do rachunku)
   const [diving, setDiving] = useState(false)
   useMotionValueEvent(scrollY, 'change', (v) => {
+    if (v > (dive ? 2 : 260)) introAbort.current = true
     const d = dive && v > 2
     if (d !== diving) {
       if (d && floatRef.current) {
@@ -489,7 +539,7 @@ export default function Diorama() {
 
   const paused = !onScreen || (dive && gone)
   // w trakcie wjazdu kamery wyspa nie reaguje na hover/klik (etykiety nad powiększonym pokojem)
-  const interactive = phase === 'idle' && ready && !diving
+  const interactive = phase === 'idle' && ready && !diving && intro === 'off'
   const accent = ACCENT[theme]
   const spot = hover !== null && interactive
 
@@ -608,8 +658,10 @@ export default function Diorama() {
               return (
                 <motion.div
                   key={`${k}-${i}`}
+                  data-room
                   className="absolute"
                   style={{
+                    visibility: intro === 'run' ? 'hidden' : 'visible',
                     left: `${b.l}%`,
                     top: `${b.t}%`,
                     width: `${b.w}%`,
@@ -678,6 +730,7 @@ export default function Diorama() {
                       freeze={{ current: roomInner.current[i] }}
                       followers={i <= 1 ? [{ el: figLayer, depth: 1.1 }] : undefined}
                       onLive={(v) => setPeekLive((p) => (v ? i : p === i ? null : p))}
+                      light={{ canvas: { current: lightCv.current[i] ?? null }, k: 1 }}
                       className={`absolute inset-0 w-full h-full ${litClass}`}
                       style={litStyle}
                       imgProps={{ alt: '', onAnimationEnd: () => setRooms((r) => r.map((x, j) => (j === i ? { ...x, flicker: false } : x))) }}
@@ -688,7 +741,7 @@ export default function Diorama() {
                         hi={i === 0 && diveHi}
                         world={k}
                         room={i}
-                        run={!paused && s.lit}
+                        run={!paused && s.lit && intro !== 'run'}
                         show={s.lit && !s.flicker && (!spot || isHover)}
                         hot={isHover}
                         lite={!finePointer}
@@ -697,10 +750,28 @@ export default function Diorama() {
                         artStyle={litStyle && bright === 1 ? { filter: 'none', transition: 'filter .4s ease' } : litStyle}
                       />
                     )}
+                    {/* światło lampy-kursora nad pokojem i jego animacjami (rysuje DepthRoom, tylko przy hoverze) */}
+                    {finePointer && !reduce && (
+                      <canvas
+                        ref={(el) => {
+                          lightCv.current[i] = el
+                        }}
+                        aria-hidden="true"
+                        width={1}
+                        height={1}
+                        className="absolute inset-0 w-full h-full pointer-events-none"
+                      />
+                    )}
                   </div>
                 </motion.div>
               )
             })}
+
+            {intro !== 'off' && (
+              <EffectBoundary name="paper-intro" fallback={null}>
+                <PaperIntro box={boxRef} abort={introAbort} onStart={introStart} onMark={introMark} onDone={introDone} onFail={introFail} />
+              </EffectBoundary>
+            )}
 
             {/* żywe światła (tylko przy zapalonych światłach i bez podświetlenia pokoju) */}
             {!reduce && (

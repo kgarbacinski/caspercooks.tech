@@ -123,9 +123,16 @@ export function RoomCutout({
   // kamera 2.5D: przejazd pokoju przez ekran (z góry → na wprost → lekko z dołu) + kursor na desktopie
   const peek = useRef<DepthTarget>({ x: 0, y: 0 })
   const cx = useRef(0)
+  // lampa nad makietą: idzie przez pokój razem ze scrollem (telefon) i za kursorem (mysz); cienie mebli
+  // wędrują po ścianach, jak w hero
+  const lamp = useRef<DepthTarget>({ x: 0, y: -0.2, k: 0 })
+  const lampCv = useRef<HTMLCanvasElement>(null)
+  const litRef = useRef(true)
   const pass = usePageScrollProgress(ref, ['start end', 'end start'])
   const aim = () => {
-    peek.current = { x: cx.current, y: Math.max(-1, Math.min(1, (0.5 - pass.get()) * 1.8)) }
+    const p = pass.get()
+    peek.current = { x: cx.current, y: Math.max(-1, Math.min(1, (0.5 - p) * 1.8)) }
+    lamp.current = { x: Math.max(-1, Math.min(1, cx.current * 1.1 + (p - 0.45) * 2.6)), y: -0.25, k: litRef.current ? 1 : 0 }
   }
   useMotionValueEvent(pass, 'change', aim)
   useEffect(() => {
@@ -142,6 +149,11 @@ export function RoomCutout({
   }, [inView, reduce])
 
   const on = lit || reduce
+  useEffect(() => {
+    litRef.current = lit && !flick
+    aim()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lit, flick])
   const light: React.CSSProperties = flick
     ? {}
     : { filter: `brightness(${on ? 1 : 0.5}) saturate(${on ? 1 : 0.7})`, transition: 'filter .5s ease' }
@@ -172,6 +184,7 @@ export function RoomCutout({
                   amp={0.05}
                   // sprite'y animacji leżą na płaskiej warstwie DOM — paralaksa 2.5D ich nie rozjeżdża
                   freeze={layer}
+                  light={{ canvas: lampCv, k: 0.85, target: lamp }}
                   className={`absolute inset-0 w-full h-full ${flick ? 'animate-lights-on' : ''}`}
                   style={light}
                   imgProps={{ alt: '', loading: 'lazy', onAnimationEnd: () => setFlick(false) }}
@@ -189,6 +202,7 @@ export function RoomCutout({
                     artStyle={light}
                   />
                 )}
+                {!reduce && <canvas ref={lampCv} aria-hidden="true" width={1} height={1} className="absolute inset-0 w-full h-full pointer-events-none" />}
               </div>
             </motion.div>
           </AnimatePresence>

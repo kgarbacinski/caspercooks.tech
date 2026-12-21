@@ -1,6 +1,6 @@
 'use client'
 
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, motion, useInView } from 'framer-motion'
 import { useReducedMotion } from '@/hooks/useSafeReducedMotion'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { SectionHeader, RoomCutout, EASE, ROOM_CLS, ROOM_ROW } from '@/components/ui/Section'
@@ -163,6 +163,9 @@ export default function TechStack() {
   const reduce = useReducedMotion()
   const [activeCategory, setActiveCategory] = useState<keyof typeof categories>('languages')
   const [open, setOpen] = useState<string | null>(null)
+  // zawieszki kołyszą się na haczykach, gdy tablica wjeżdża w kadr i po zmianie kategorii (raz, gasnące wahadło)
+  const board = useRef<HTMLDivElement>(null)
+  const hung = useInView(board, { once: true, margin: '0px 0px -18% 0px' })
   const filteredTechs = technologies.filter((t) => t.category === activeCategory)
   // głęboki link #stack/<kategoria> (pokój AI lab → ai): zakładka przełącza się, zanim strona dojedzie
   useEffect(() => {
@@ -219,7 +222,7 @@ export default function TechStack() {
         </div>
 
         {/* tablica perforowana */}
-        <div className="pegboard">
+        <div ref={board} className="pegboard" data-swing={hung || undefined}>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8 sm:gap-x-8 sm:gap-y-12">
             <AnimatePresence mode="popLayout" initial={false}>
               {filteredTechs.map((tech, index) => {
@@ -245,7 +248,7 @@ export default function TechStack() {
                       onBlur={() => setOpen((o) => (o === tech.name ? null : o))}
                       onClick={() => setOpen((o) => (o === tech.name ? null : tech.name))}
                       className={`peg-tag group ${isOpen ? 'peg-tag-open' : ''}`}
-                      style={{ ['--sway' as string]: `${SWAY[index % SWAY.length]}deg` }}
+                      style={{ ['--sway' as string]: `${SWAY[index % SWAY.length]}deg`, ['--n' as string]: index }}
                     >
                       <span className="peg-hole" aria-hidden="true" />
                       <tech.icon className="w-7 h-7 sm:w-8 sm:h-8 mb-2 text-ink/70 group-hover:text-ink transition-colors" />
