@@ -1218,3 +1218,15 @@ body.founder-mode {
   0% { transform: translateY(-16px); }
   80%, 100% { transform: translateY(48px); }
 }
+
+/* Safari (WebKit 26): rozmyty element spoza ekranu, malowany razem z resztą strony, wymazuje na zrzucie strony
+   kwadrat w jej lewym górnym rogu (nagłówek hero). Własna warstwa to usuwa. Chrome tej reguły nie widzi;
+   elementy z własnym transform zostają przy swoim. */
+@layer base {
+  @supports (font: -apple-system-body) {
+    .blur-3xl,
+    [class*='drop-shadow-['] {
+      transform: translateZ(0);
+    }
+  }
+}
