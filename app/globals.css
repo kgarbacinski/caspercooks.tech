@@ -400,6 +400,68 @@ body.founder-mode {
       left: 10px;
     }
   }
+  /* telefon w studiu: makieta z tektury */
+  .card-phone {
+    position: relative;
+    padding: 0.36rem 0.36rem 1.15rem;
+    border-radius: 0.6rem;
+    background:
+      repeating-linear-gradient(96deg, rgba(70, 40, 18, 0.07) 0 1px, transparent 1px 4px),
+      linear-gradient(165deg, #c79b67, #a97a4a 70%, #946539);
+    /* jasna krawędź cięcia u góry i z lewej, grubość tektury z prawej i od dołu */
+    box-shadow: inset 1px 1px 0 #ecc894, 1px 1px 0 #7a5230, 2px 2px 0 #6d4829, 3px 3px 0 #5c3b20, 10px 12px 16px rgba(0, 0, 0, 0.5);
+  }
+  .card-phone__print {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    border-radius: 0.22rem;
+    background: #2a1a10;
+    box-shadow: 0 0 0 1px rgba(60, 34, 16, 0.55), 0 1px 0 1px rgba(255, 226, 180, 0.35);
+  }
+  .card-phone__print img {
+    filter: sepia(0.34) saturate(0.78) contrast(0.92);
+  }
+  /* matowy wydruk: ciepłe światło pokoju i włókna papieru */
+  .card-phone__ink {
+    position: absolute;
+    inset: 0;
+    background:
+      repeating-linear-gradient(0deg, rgba(255, 236, 205, 0.05) 0 1px, transparent 1px 3px),
+      linear-gradient(200deg, rgba(255, 190, 120, 0.24), rgba(60, 28, 12, 0.3));
+  }
+  .card-phone__label {
+    position: absolute;
+    left: 50%;
+    bottom: 0.42rem;
+    width: max-content;
+    padding: 0.26rem 0.5rem 0.24rem;
+    transform: translateX(-50%) rotate(-2.2deg);
+    background: linear-gradient(180deg, #f3e7cd, #e4d1ab);
+    color: #2a1a10;
+    font-family: var(--font-mono), ui-monospace, monospace;
+    text-align: center;
+    clip-path: polygon(0 6%, 3% 0, 97% 3%, 100% 10%, 99% 94%, 96% 100%, 2% 97%, 1% 90%);
+  }
+  .card-phone__foot {
+    position: absolute;
+    right: -0.75rem;
+    bottom: -0.1rem;
+    width: 2.2rem;
+    height: 46%;
+    background: linear-gradient(100deg, #6b4526, #8a5c35);
+    clip-path: polygon(0 0, 30% 0, 100% 100%, 0 100%);
+  }
+  /* pole listu z fokusem: linia 2 px w kolorze akcentu pod polem, z ciemną obwódką (zieleń na kremie sama jest
+     za blada); bez ramki dookoła, bo przecinała etykietę nad polem */
+  .field-focus {
+    outline: none;
+  }
+  .field-focus:focus-visible {
+    outline: 2px solid transparent; /* tryb wysokiego kontrastu */
+    box-shadow: 0 1px 0 #2a1a10, 0 3px 0 rgb(var(--accent-rgb)), 0 4px 0 #2a1a10;
+  }
   .lined {
     background-image: repeating-linear-gradient(transparent 0 31px, rgba(42, 26, 16, 0.14) 31px 32px);
     line-height: 32px;
@@ -506,28 +568,30 @@ body.founder-mode {
   /* list złożony na trzy (LetterFold): arkusze nad kartką obracają się na zagięciach */
   .letter-fold {
     perspective: 1500px;
-    --cut: 33.333%;
+    --cut-t: 33.333%;
+    --cut-b: 33.333%;
   }
   .letter-fold[data-fold='folded'] .letter-fold__sheet,
   .letter-fold[data-fold='unfolding'] .letter-fold__sheet {
-    clip-path: inset(var(--cut) -10% var(--cut) -10%);
+    clip-path: inset(var(--cut-t) -10% var(--cut-b) -10%);
   }
   .letter-fold__flap {
     position: absolute;
     left: 0;
     right: 0;
-    height: var(--cut);
     transform-style: preserve-3d;
     pointer-events: none;
   }
   .letter-fold__flap--top {
     top: 0;
+    height: var(--cut-t);
     transform-origin: 50% 100%;
     transform: rotateX(-179deg);
     z-index: 2;
   }
   .letter-fold__flap--bottom {
     bottom: 0;
+    height: var(--cut-b);
     transform-origin: 50% 0;
     transform: rotateX(178deg);
     z-index: 1;

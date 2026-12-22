@@ -100,8 +100,9 @@ void main(){
   vec4 c=texture2D(uTex,q);
   float lit=lampAt(uDep,q,uL,uAsp);
   float glow=smoothstep(.72,.95,max(c.r,max(c.g,c.b)));
-  float dark=uK*.66*(1.-smoothstep(.0,.62,lit))*(1.-.75*glow);
-  vec3 add=c.rgb*vec3(1.,.8,.55)*smoothstep(.3,.95,lit)*uK*.55;
+  // więcej doświetlenia niż cienia: pokój nie robi się ciemniejszy od samej grafiki, a cienie nie brudzą mebli
+  float dark=uK*.3*(1.-smoothstep(.0,.62,lit))*(1.-.75*glow);
+  vec3 add=c.rgb*vec3(1.,.8,.55)*smoothstep(.22,.85,lit)*uK*.8;
   gl_FragColor=vec4(add,dark*c.a);
 }`
 

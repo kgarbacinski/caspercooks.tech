@@ -6,9 +6,10 @@ import EffectBoundary from '@/components/ui/EffectBoundary'
 import { ARM, ARM2, CITY, DUCKS, FLOW, GLOW, LAMP, LEDS, OFFICE, PHONES, RADAR, REC, SCOPE, SCREENS, SLIDES, VAULT } from './ambientLayout'
 import type { Pct } from './ambientLayout'
 import { ROOM_BOX } from './layout'
-import { clockNow, subscribe } from './ambientClock'
+import { subscribe } from './ambientClock'
 import { draw, getModel } from './codeScreen'
-import type { ScreenCfg } from './codeScreen'
+import { CFG, DENSITY, hasScreens } from './screens'
+import type { ScreenId } from './screens'
 
 /**
  * Żywa miniatura: animacje ambient w pokojach dioramy — wersja "żwawa".
@@ -34,6 +35,8 @@ type Props = {
   run: boolean
   /** poświaty widoczne (światło zapalone, pokój nieprzygaszony hoverem innego) */
   show: boolean
+  /** wejście wyspy: wszystkie pętle stoją na pierwszej klatce i ruszają dopiero po nim */
+  hold?: boolean
   /** kursor nad tym pokojem (sejf otwiera się i czeka) */
   hot?: boolean
   /** telefon / dotyk: mniej drobiazgów (główne animacje pokoju zostają) */
@@ -107,63 +110,13 @@ function Group({ dots, className, style, pad = 0 }: { dots: Dot[]; className: st
   )
 }
 
-const CFG: Record<keyof typeof SCREENS, ScreenCfg> = {
-  // Dev cave, lewy monitor: edytor, ktoś szybko pisze
-  dev0L: {
-    mode: 'code',
-    rows: 13,
-    cols: 40,
-    left: 0.095,
-    top: 0.06,
-    gutter: 'line',
-    palette: ['rgb(150,235,182)', 'rgb(200,255,220)', 'rgb(90,150,114)', 'rgb(170,245,200)'],
-    glow: 'rgba(120,255,170,0.75)',
-    hl: 'rgba(120,255,170,0.22)',
-    flash: 'rgb(210,255,225)',
-    seed: 7,
-    bar: 0.5,
-  },
-  // Dev cave, prawy monitor: terminal z logami builda (serie wpisów, zielony "OK")
-  dev0R: {
-    mode: 'log',
-    rows: 13,
-    cols: 40,
-    left: 0.075,
-    top: 0.07,
-    gutter: 'line',
-    palette: ['rgb(140,225,168)', 'rgb(185,250,205)', 'rgb(84,140,106)', 'rgb(225,255,232)'],
-    glow: 'rgba(120,255,170,0.7)',
-    hl: 'rgba(120,255,170,0.22)',
-    flash: 'rgb(210,255,225)',
-    seed: 21,
-    bar: 0.48,
-  },
-  // devs-mentoring: ekran z live codingiem (biało-pomarańczowy jak w grafice)
-  ceo1: {
-    mode: 'code',
-    rows: 12,
-    cols: 42,
-    left: 0.125,
-    top: 0.075,
-    gutter: 'nums',
-    palette: ['rgb(246,236,224)', 'rgb(255,150,70)', 'rgb(222,168,124)', 'rgb(255,186,106)'],
-    num: 'rgb(170,98,62)',
-    glow: 'rgba(255,170,100,0.55)',
-    hl: 'rgba(255,160,80,0.22)',
-    flash: 'rgb(255,176,96)',
-    seed: 3,
-    bar: 0.46,
-  },
-}
-
-function CodeScreen({ id, run }: { id: keyof typeof SCREENS; run: boolean }) {
+function CodeScreen({ id, run }: { id: ScreenId; run: boolean }) {
   const s = SCREENS[id]
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const cv = ref.current
     if (!cv) return
-    // gęstość 3× piksela grafiki: ostro także w zbliżeniu kamery (pokój ×1.9)
-    const k = 3
+    const k = DENSITY
     const W = Math.round(s.px[0] * k)
     const H = Math.round(s.px[1] * k)
     if (cv.width !== W) cv.width = W
@@ -172,20 +125,21 @@ function CodeScreen({ id, run }: { id: keyof typeof SCREENS; run: boolean }) {
     if (!ctx) return
     const m = getModel(id, CFG[id])
     let drawn = -1
-    const paint = (t: number) => {
+    // zatrzymany ekran pokazuje bieżący stan i nie zmienia go: napis stoi, dopóki animacja nie ruszy
+    draw(ctx, m, W, H)
+    if (!run) return
+    drawn = m.version
+    return subscribe((t) => {
       m.step(t)
       if (m.version === drawn) return
       drawn = m.version
       draw(ctx, m, W, H)
-    }
-    paint(clockNow())
-    if (!run) return
-    return subscribe(paint)
+    })
   }, [id, run, s])
   return (
     <>
-      {/* czysta płyta: ekran z grafiki bez namalowanego tekstu (zachowana winieta i poświata) */}
-      <Img src={`plate-${id}`} style={box(s.plate)} />
+      {/* obrys szyby: paralaksa 2.5D zostawia ten obszar w miejscu (szyba jest częścią grafiki pokoju) */}
+      <span style={box(s.plate)} />
       <canvas
         ref={ref}
         style={{
@@ -994,6 +948,18 @@ function Duck({ id }: { id: keyof typeof DUCKS }) {
   )
 }
 
+/** Ograniczony ruch: te same ekrany z kodem, nieruchome (szyby w grafice są puste). */
+export function StillScreens({ world, room }: { world: World; room: number }) {
+  if (!hasScreens(world, room)) return null
+  return (
+    <div aria-hidden="true" className="absolute inset-0 pointer-events-none">
+      {(Object.keys(SCREENS) as ScreenId[]).filter((id) => SCREENS[id].room === `${world}-${room}`).map((id) => (
+        <CodeScreen key={id} id={id} run={false} />
+      ))}
+    </div>
+  )
+}
+
 /** Animacje pokoju w granicy błędów: wyjątek w animacji zostawia sam statyczny pokój (bez „Application error”). */
 export default function RoomAmbient(props: Props) {
   return (
@@ -1003,7 +969,7 @@ export default function RoomAmbient(props: Props) {
   )
 }
 
-function RoomAmbientLive({ world, room, run, show, hot, lite, artClass, artStyle, hi = false }: Props) {
+function RoomAmbientLive({ world, room, run, show, hold, hot, lite, artClass, artStyle, hi = false }: Props) {
   const key = `${world}${room}`
   // warstwa "grafiki": płyty, sprite'y, ekrany — dostaje ten sam filtr co obrazek pokoju
   let art: ReactNode = null
@@ -1040,17 +1006,21 @@ function RoomAmbientLive({ world, room, run, show, hot, lite, artClass, artStyle
               return (
                 <span
                   key={id}
-                  className="amb-pulse absolute rounded-[20%] mix-blend-screen"
+                  className="amb-pulse absolute mix-blend-screen"
                   style={{
-                    ['--lo' as string]: 0.05,
+                    // dokładnie kształt szyby i równy kolor na całej (okrągła poświata robiła na ekranie plamę
+                    // i zostawiała ciemny brzeg); na zewnątrz tylko miękka łuna
+                    ['--lo' as string]: 0.35,
                     ['--hi' as string]: 1,
-                    left: `${sc.x + sc.w / 2}%`,
-                    top: `${sc.y + sc.h / 2}%`,
-                    width: `${sc.w * 1.35}%`,
-                    height: `${sc.h * 1.6}%`,
-                    transform: 'translate(-50%,-50%)',
-                    background: 'radial-gradient(ellipse, rgba(150,255,190,0.75) 0%, rgba(120,255,170,0.35) 50%, transparent 72%)',
-                    animationDuration: i ? '2.3s' : '2.9s',
+                    left: `${sc.x}%`,
+                    top: `${sc.y}%`,
+                    width: `${sc.w}%`,
+                    height: `${sc.h}%`,
+                    transform: `matrix(${sc.m.join(',')},0,0)`,
+                    transformOrigin: '0 0',
+                    background: 'rgba(110,235,160,0.17)',
+                    boxShadow: '0 0 9px 2px rgba(110,235,160,0.2)',
+                    animationDuration: i ? '3.7s' : '4.3s',
                     animationDelay: i ? '-1.1s' : '0s',
                   } as CSSProperties}
                 />
@@ -1178,7 +1148,7 @@ function RoomAmbientLive({ world, room, run, show, hot, lite, artClass, artStyle
   if (!art && !fx) return null
   return (
     <HiRes.Provider value={hi}>
-    <div data-amb aria-hidden="true" className="absolute inset-0 pointer-events-none" style={{ containerType: 'inline-size' }}>
+    <div data-amb data-paused={hold || undefined} aria-hidden="true" className="absolute inset-0 pointer-events-none" style={{ containerType: 'inline-size' }}>
       {art && (
         <div data-amb-art className={`absolute inset-0 ${artClass ?? ''}`} style={artStyle}>
           {art}

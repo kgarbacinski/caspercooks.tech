@@ -97,7 +97,7 @@ function CopyPart({ part, className = '' }: { part: Part; className?: string }) 
 
   return (
     // desktop: tekst gaśnie i odsuwa się w lewo przed nadjeżdżającą wyspą (mobile: bez zmian)
-    <motion.div style={{ opacity: uiFade, x: uiShift }} className={`tab:!opacity-100 tab:![transform:none] ${className}`}>
+    <motion.div style={{ opacity: uiFade, x: uiShift }} data-cta={part === 'cta' || undefined} className={`tab:!opacity-100 tab:![transform:none] ${className}`}>
       {/* zwykły div z przejściem CSS: przygaszenie na czas gaszenia świateł */}
       <div className="grid" style={{ opacity: phase === 'leaving' ? 0.45 : 1, transition: 'opacity .45s ease' }}>
         {/* bez animacji wejścia przy pierwszym renderze: nagłówek i przyciski są widoczne od pierwszego
@@ -198,7 +198,7 @@ export default function HeroSection() {
     // desktop (z ruchem): sekcja wyższa od ekranu, a jej zawartość przypięta (sticky) — kamera
     // "wjeżdża" w pierwszy pokój na nieruchomym kadrze, bez sprężyny goniącej scroll.
     // Sekcja About nachodzi na ostatni ekran tej sekcji (-mt-[100vh]) i przejmuje ujęcie.
-    <section className="relative z-10 motion-safe:lg:h-[200vh]">
+    <section data-hero className="relative z-10 motion-safe:lg:h-[200vh]">
       <div className="relative min-h-[100svh] lg:min-h-0 lg:h-screen motion-safe:lg:sticky lg:top-0 flex items-start md:items-center lg:items-start lg:pt-[max(6rem,calc((100vh-38.75rem)/2))] overflow-x-clip pt-20 sm:pt-24 pb-12 lg:pb-20">
       {/* daleki grzbiet gór na horyzoncie (motyw ścian dioramy) */}
       {/* góry znikają razem z UI przy wjeździe kamery (inaczej prześwitują przez gasnący pokój) */}
@@ -216,14 +216,14 @@ export default function HeroSection() {
       {/* mobile: nagłówek + przyciski nad dioramą (widoczne w pierwszym ekranie), linie i statystyki pod nią;
           desktop: lewa kolumna (nagłówek, linie, statystyki, przyciski) wyśrodkowana obok dioramy */}
       <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-8 grid lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.5fr)] xl:grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] lg:grid-rows-[1fr_auto_auto_auto_auto_1fr] lg:gap-x-6">
-        <CopyPart part="head" className="lg:col-start-1 lg:row-start-2" />
-        <CopyPart part="cta" className="lg:col-start-1 lg:row-start-5" />
+        <CopyPart part="head" className="relative z-20 lg:col-start-1 lg:row-start-2" />
+        <CopyPart part="cta" className="relative z-20 lg:col-start-1 lg:row-start-5" />
 
         <motion.div
           initial={{ opacity: 1, y: 30, scale: 0.97 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 1, ease: [0.22, 1, 0.36, 1], delay: 0.15 }}
-          className="mt-1 mb-2 sm:mt-8 sm:mb-6 lg:my-0 -mx-3 sm:mx-0 lg:col-start-2 lg:row-start-1 lg:row-span-6 lg:self-center lg:-mr-[1vw] xl:-mr-[min(3vw,calc((100vw-80rem)/2+1.5rem))] 2xl:-mr-[6vw]"
+          className="mt-1 mb-2 sm:mt-8 sm:mb-6 [@media(max-height:520px)]:sm:mb-20 lg:!my-0 -mx-3 sm:mx-0 lg:col-start-2 lg:row-start-1 lg:row-span-6 lg:self-center lg:-mr-[1vw] xl:-mr-[min(3vw,calc((100vw-80rem)/2+1.5rem))] 2xl:-mr-[6vw]"
         >
           <EffectBoundary name="diorama" fallback={<StaticIsland />}>
             <Diorama />

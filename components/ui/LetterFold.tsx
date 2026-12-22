@@ -33,6 +33,23 @@ export default function LetterFold({ children }: { children: ReactNode }) {
     if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     // składamy tylko list, którego jeszcze nie widać
     if (el.getBoundingClientRect().top < window.innerHeight * 1.05) return
+    // zgięcia w odstępach między wierszami listu, najbliżej jednej trzeciej (napis nigdy nie jest przecięty)
+    const H = el.offsetHeight
+    const top0 = el.getBoundingClientRect().top
+    const rows = Array.from(el.querySelectorAll<HTMLElement>('p, label, input, textarea, button, span, a, h3'))
+      .filter((n) => n.offsetHeight && n.offsetHeight < H * 0.6)
+      .map((n) => {
+        const r = n.getBoundingClientRect()
+        // puste pole listu to same linie: liczy się tylko pierwszy wiersz (podpowiedź)
+        return [r.top - top0 - 3, n.tagName === 'TEXTAREA' ? r.top - top0 + 34 : r.bottom - top0 + 3]
+      })
+    const cut = (want: number) => {
+      for (let d = 0; d < H * 0.12; d += 2)
+        for (const y of [want - d, want + d]) if (!rows.some(([a, b]) => y > a && y < b)) return y
+      return want
+    }
+    el.style.setProperty('--cut-t', `${Math.round(cut(H / 3))}px`)
+    el.style.setProperty('--cut-b', `${Math.round(H - cut((H * 2) / 3))}px`)
     setPhase('folded')
     const timers: number[] = []
     const io = new IntersectionObserver(

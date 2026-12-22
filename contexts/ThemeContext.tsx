@@ -55,6 +55,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     document.body.classList.toggle('founder-mode', theme === 'founder')
   }, [theme])
 
+  // odświeżenie / Wstecz w połowie strony: ten sam tryb, w którym czytelnik był (app/layout.tsx zapisuje miejsce i tryb)
+  useEffect(() => {
+    if ((window as unknown as { __pos?: { t: Theme } }).__pos?.t !== 'founder') return
+    setTheme('founder')
+    setTarget('founder')
+  }, [])
+
   useEffect(() => () => timers.current.forEach(clearTimeout), [])
 
   const toggleTheme = useCallback(() => {

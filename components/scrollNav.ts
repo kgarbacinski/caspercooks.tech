@@ -128,6 +128,13 @@ const lenisOf = () => (window as unknown as { __lenis?: LenisLike }).__lenis
 
 let token = 0
 
+/** Adres pokazuje sekcję, do której użytkownik przeszedł (można go skopiować); bez nowego wpisu w historii. */
+export function markHash(href: string) {
+  const link = parseHash(href)
+  const url = location.pathname + location.search + (link ? `#${link.item ? `${link.id}/${link.item}` : link.id}` : '')
+  history.replaceState(history.state, '', url)
+}
+
 /** Przejście do celu: `#sekcja`, `#sekcja/element` albo `#` (góra strony). */
 export function navigateTo(href: string, opts: { instant?: boolean } = {}) {
   const link = parseHash(href)

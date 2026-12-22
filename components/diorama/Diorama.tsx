@@ -8,12 +8,12 @@ import { SWITCH, useTheme } from '@/contexts/ThemeContext'
 import type { Theme } from '@/contexts/ThemeContext'
 import { FRAME, ROOM_BOX } from './layout'
 import { KEY, ROOMS, roomSrc, roomSrcSet } from './rooms'
-import { navigateTo } from '@/components/scrollNav'
+import { markHash, navigateTo } from '@/components/scrollNav'
 import Figure, { type FigureHandle } from './Figure'
 import Sparks from './Sparks'
 import PaperBurst from './PaperBurst'
 import PaperIntro from './PaperIntro'
-import RoomAmbient from './Ambient'
+import RoomAmbient, { StillScreens } from './Ambient'
 import DepthRoom, { type DepthTarget } from './DepthRoom'
 import Cables from './Cables'
 import EffectBoundary from '@/components/ui/EffectBoundary'
@@ -269,6 +269,22 @@ export default function Diorama() {
     setIntro('run')
     setRooms(allRooms({ up: true, lit: true, flicker: false }))
   }, [])
+  // telefon: figurka wyłania się z cienia tuż pod przyciskami hero (miękka maska), nie przelatuje za nagłówkiem
+  const maskFigure = useCallback(() => {
+    const el = figLayer.current
+    const cta = document.querySelector('[data-cta]')
+    if (!el || !cta || !window.matchMedia('(max-width: 639px)').matches) return
+    const r = el.getBoundingClientRect()
+    const k = r.height / Math.max(1, el.offsetHeight)
+    const y = (cta.getBoundingClientRect().bottom + 4 - r.top) / k
+    const g = `linear-gradient(180deg, transparent ${y.toFixed(0)}px, #000 ${(y + 34 / k).toFixed(0)}px)`
+    el.style.maskImage = g
+    el.style.setProperty('-webkit-mask-image', g)
+    at(620, () => {
+      el.style.maskImage = ''
+      el.style.setProperty('-webkit-mask-image', '')
+    })
+  }, [at])
   const introMark = useCallback(
     (m: 'figure' | 'surge' | 'zoom' | 'base') => {
       if (m === 'zoom') setFit(false)
@@ -278,13 +294,14 @@ export default function Diorama() {
         setSurge((v) => v + 1)
       }
       if (m === 'figure') {
+        maskFigure()
         figRef.current?.arrive()
         at(500, () => {
           if (bounceRef.current) animateBounce(bounceRef.current, { y: [0, 16, -6, 2, 0], scaleY: [1, 0.985, 1.006, 1, 1], rotateZ: [0, -0.7, 0.35, 0, 0] }, { duration: 0.75, ease: 'easeOut' })
         })
       }
     },
-    [at, animateBounce, bounceRef],
+    [at, animateBounce, bounceRef, maskFigure],
   )
   const introDone = useCallback(() => {
     setRooms(allRooms({ up: true, lit: true, flicker: false }))
@@ -295,9 +312,9 @@ export default function Diorama() {
       setIntro('off')
       return
     }
-    // dwie klatki zapasu: canvas znika dopiero, gdy pokoje DOM są namalowane pod nim
+    // pokoje DOM są już namalowane pod spodem: canvas przenika w nie, a pętle ruszają dopiero, gdy zniknie
     setIntro('swap')
-    at(90, () => setIntro('off'))
+    at(200, () => setIntro('off'))
   }, [at])
   const introFail = useCallback(() => {
     setIntro('off')
@@ -330,6 +347,7 @@ export default function Diorama() {
       if (pan && pan.scrollWidth > pan.clientWidth) setFitX((pan.scrollLeft / (pan.scrollWidth - pan.clientWidth)) * 100)
       if (mode === 'curtain') return
       figRef.current?.leave()
+      at(360, maskFigure)
       if (atTop()) {
         setFit(true)
         setPaper((p) => ({ n: p.n + 1, world: k, mode: 'close', rate: 1.12 }))
@@ -372,14 +390,24 @@ export default function Diorama() {
   const scrollY = usePageScrollY()
   // paralaksa wyspy przy scrollu (telefon / tablet; desktop ma wjazd kamery): bez sprężyny — przy
   // natywnym scrollu dotykowym sprężyna dociągała wyspę jeszcze po zatrzymaniu palca („guma”)
-  const scrollYShift = useTransform(scrollY, [0, 850], [0, 120])
+  // niski ekran (telefon poziomo): bez przesuwania — wyspa zjeżdżała kablami na tekst pod nią
+  const [low, setLow] = useState(false)
+  const scrollYShift = useTransform(scrollY, (v) => (low ? 0 : Math.min(1, v / 850) * 120))
   const [wide, setWide] = useState(false)
   useEffect(() => {
     const mq = window.matchMedia(MQ.lg)
-    const sync = () => setWide(mq.matches)
+    const lq = window.matchMedia('(max-height: 520px)')
+    const sync = () => {
+      setWide(mq.matches)
+      setLow(lq.matches)
+    }
     sync()
     mq.addEventListener('change', sync)
-    return () => mq.removeEventListener('change', sync)
+    lq.addEventListener('change', sync)
+    return () => {
+      mq.removeEventListener('change', sync)
+      lq.removeEventListener('change', sync)
+    }
   }, [])
   const dive = wide && !reduce
   // wjazd kamery powiększa pokój nr 1 do rozmiaru sceny About — dopiero od pierwszego scrolla
@@ -580,15 +608,20 @@ export default function Diorama() {
   const onClick = (e: React.MouseEvent) => {
     // dotyk: pokoje nie są klikalne — bez hovera i tak nie widać, że prowadzą do sekcji, a tapnięcie po
     // przesunięciu panoramy odpalało przejście (ekran uciekał w dół); na telefonie nawigacja = menu
-    if (!interactive || !finePointer) return
+    if (!clickable || !finePointer) return
     const i = locate(e.clientX, e.clientY)
     if (i === null) return
+    // klik w trakcie wejścia: animacja kończy się od razu, a strona jedzie do sekcji
+    introAbort.current = true
     navigateTo(info[i].href)
+    markHash(info[i].href)
   }
 
   const paused = !onScreen || (dive && gone)
   // w trakcie wjazdu kamery wyspa nie reaguje na hover/klik (etykiety nad powiększonym pokojem)
   const interactive = phase === 'idle' && ready && !diving && intro === 'off'
+  // pokoje klikalne od pierwszej chwili, także zanim wejście się skończy
+  const clickable = (phase === 'idle' || phase === 'entering') && !diving
   const accent = ACCENT[theme]
   const spot = hover !== null && interactive
 
@@ -617,10 +650,12 @@ export default function Diorama() {
           pionowego przewijania w środku); overscroll-x contain: koniec sceny nie uruchamia gestu „wstecz”.
           Przewijanie w całości natywne (kompozytor): bez maski na samym kontenerze (maska na przewijanym
           elemencie wymusza przemalowanie przy każdym przesunięciu), bez snapa i bez JS w pętli scrolla. */}
-      <div ref={panRef} className="overflow-x-auto overflow-y-hidden overscroll-x-contain sm:overflow-visible no-scrollbar">
+      <div ref={panRef} data-pan className="overflow-x-auto overflow-y-hidden overscroll-x-contain sm:overflow-visible no-scrollbar -mt-[7rem] sm:mt-0">
       {/* overflow-x-clip: poświaty i ścinki wystające za wyspę nie wydłużają zakresu przewijania (panorama CEO
           jechała w pustkę za ostatnim pokojem i snap ją stamtąd dociągał) */}
-      <div className="relative w-[165%] sm:w-full pt-12 pb-7 sm:p-0 overflow-x-clip sm:overflow-x-visible">
+      {/* telefon: kadr zaczyna się wyżej, za nagłówkiem i przyciskami (te leżą nad sceną), więc lampa i spadająca
+          figurka nie są ucinane prostą linią pod przyciskami */}
+      <div className="relative w-[165%] sm:w-full pt-[10rem] pb-7 sm:p-0 overflow-x-clip sm:overflow-x-visible">
       <div className="hero-fit" data-fit={fit || undefined} style={{ ['--fx' as string]: `${fitX}%` }}>
       <motion.div
         ref={wrapRef}
@@ -637,7 +672,7 @@ export default function Diorama() {
           <div ref={bounceRef} className="relative">
           <div
             ref={boxRef}
-            className={`relative ${spot && finePointer ? 'cursor-pointer' : ''}`}
+            className={`relative ${(spot || (clickable && !interactive)) && finePointer ? 'cursor-pointer' : ''}`}
             style={{ aspectRatio: ASPECT }}
             onPointerMove={onPointerMove}
             onPointerLeave={() => {
@@ -791,8 +826,9 @@ export default function Diorama() {
                         hi={i === 0 && diveHi}
                         world={k}
                         room={i}
-                        run={!paused && s.lit && intro !== 'run'}
-                        show={s.lit && !s.flicker && (!spot || isHover)}
+                        run={!paused && s.lit && intro === 'off'}
+                        hold={intro !== 'off'}
+                        show={s.lit && !s.flicker && intro === 'off' && (!spot || isHover)}
                         hot={isHover}
                         lite={!finePointer}
                         artClass={litClass}
@@ -800,6 +836,7 @@ export default function Diorama() {
                         artStyle={litStyle && bright === 1 ? { filter: 'none', transition: 'filter .4s ease' } : litStyle}
                       />
                     )}
+                    {reduce && <StillScreens world={k} room={i} />}
                     {/* światło lampy-kursora nad pokojem i jego animacjami (rysuje DepthRoom, tylko przy hoverze) */}
                     {finePointer && !reduce && (
                       <canvas
@@ -824,6 +861,7 @@ export default function Diorama() {
                   box={boxRef}
                   world={paper.world}
                   mode={paper.mode}
+                  fading={intro === 'swap'}
                   rate={paper.rate}
                   abort={introAbort}
                   onStart={paper.mode === 'close' ? closeStart : introStart}
@@ -878,8 +916,10 @@ export default function Diorama() {
             )}
 
             {/* figurka — własna warstwa i paralaksa */}
-            <div ref={figLayer} className="absolute inset-0 pointer-events-none" style={{ zIndex: 20 }}>
+            <div ref={figLayer} className="absolute inset-x-0 top-[-100%] h-[200%] pointer-events-none" style={{ zIndex: 20 }}>
+              <div className="absolute inset-x-0 bottom-0 h-1/2">
               <Figure ref={figRef} theme={theme} reduce={reduce} hi={diveHi} dim={spot && hover !== 0 && hover !== 1} />
+              </div>
             </div>
 
             {/* strefa figurki: podskok na hover, klik = przebranie (DEV ⇄ CEO) */}
@@ -887,7 +927,7 @@ export default function Diorama() {
               type="button"
               // środek strefy w % kadru + min. 44 px (cel dotykowy na małej wyspie telefonu)
               className="absolute z-30 cursor-pointer rounded-full focus-visible:outline-accent min-w-11 min-h-11 -translate-x-1/2 -translate-y-1/2"
-              style={{ left: '26.8%', top: '43%', width: '6.8%', height: '42%' }}
+              style={{ left: '26.8%', top: '43%', width: '6.8%', height: '42%', pointerEvents: interactive ? 'auto' : 'none' }}
               aria-label={`Switch to ${theme === 'developer' ? 'founder (CEO)' : 'developer'} mode`}
               disabled={!interactive}
               onMouseEnter={() => {
@@ -907,7 +947,7 @@ export default function Diorama() {
             <button
               type="button"
               className="group absolute z-30 rounded-full cursor-pointer focus-visible:outline-accent min-w-11 min-h-11 -translate-x-1/2 -translate-y-1/2"
-              style={{ left: '50%', top: '71.08%', width: '7.08%', height: '13.9%' }}
+              style={{ left: '50%', top: '71.08%', width: '7.08%', height: '13.9%', pointerEvents: interactive ? 'auto' : 'none' }}
               aria-label="Power up the island"
               disabled={!interactive || reduce}
               onMouseEnter={() => setHover(null)}

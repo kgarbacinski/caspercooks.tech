@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import { ROOM_BOX } from './layout'
 import { LAMP_GLSL } from './paperLight'
+import { hasScreens, printScreens } from './screens'
 
 /**
  * Wejście strony: na wyspie leży pięć zamkniętych papierowych pudełek. Pudełka wstają, rozchylają boczne
@@ -65,7 +66,7 @@ varying vec2 q;varying vec3 vN,vW;varying float vB;
 void main(){q=aUv;vN=aN;vW=aW;vB=aB;gl_Position=vec4(aP.xy*aP.z,0.,aP.z);}`
 const FS = `precision highp float;
 varying vec2 q;varying vec3 vN,vW;varying float vB;
-uniform sampler2D uTex,uDep;uniform vec3 uL,uLw,uOpen;uniform float uAsp,uFlat,uOn,uGab;
+uniform sampler2D uTex,uDep;uniform vec3 uL,uLw,uOpen;uniform float uAsp,uFlat,uOn,uGab;uniform vec4 uCr;uniform vec2 uPx;uniform vec3 uWall;
 ${LAMP_GLSL}
 float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
 void main(){
@@ -75,9 +76,20 @@ void main(){
   float pan=abs(dot(normalize(vN),to/sqrt(r2)))/(1.+r2*7.);
   vec3 warm=vec3(1.,.84,.62);
   if(vB>.5){
-    float fib=hash(floor(q*vec2(46.,420.)))*.07+hash(floor(q*vec2(300.,340.)))*.05;
-    vec3 k=vec3(.74,.57,.385)*(.92+fib);
-    gl_FragColor=vec4(k*(.4+1.3*pan)*warm*c.a,c.a);
+    // odwrót arkusza: tektura w odcieniu ściany po drugiej stronie, włókna i delikatne prążki fali
+    float fib=hash(floor(q*vec2(46.,420.)))*.09+hash(floor(q*vec2(300.,340.)))*.08;
+    float flute=.5+.5*sin((uCr.w>.5?q.x:q.y)*uCr.z);
+    vec3 k=mix(vec3(.66,.52,.385),uWall*1.2+.06,.32)*(.86+fib+.07*flute);
+    // zgięcie: papier przy zawiasie łapie cień
+    float hd=uCr.w>.5?abs(q.y-uGab)*uAsp:min(abs(q.x-uCr.x),abs(q.x-uCr.y));
+    k*=1.-.5*exp(-hd*17.);
+    // krawędź cięcia: jaśniejszy przekrój tektury wzdłuż obrysu
+    float a=1.;
+    for(int i=0;i<8;i++){float t=float(i)*.785398;vec2 p=q+vec2(cos(t),sin(t))*uPx*2.6;a=min(a,texture2D(uTex,p).a*step(0.,p.x)*step(p.x,1.)*step(0.,p.y));}
+    float cut=1.-smoothstep(.15,.85,a);
+    vec3 r=k*(.4+1.3*pan)*mix(vec3(1.),warm,.6);
+    r=mix(r,vec3(.96,.80,.58)*(.42+1.1*pan),cut*.85);
+    gl_FragColor=vec4(min(r,vec3(1.))*c.a,c.a);
     return;
   }
   float lit=pan*.9;
@@ -96,6 +108,8 @@ type Props = {
   world: 'dev' | 'ceo'
   /** close = ten sam ruch od tyłu (świat, który odchodzi, składa się w pudełka); lampa gra tylko przy open */
   mode?: 'open' | 'close'
+  /** pokoje DOM są już pod spodem: canvas znika przenikaniem */
+  fading?: boolean
   /** tempo (przełączenie DEV ⇄ CEO jest szybsze niż wejście strony) */
   rate?: number
   onStart: () => void
@@ -109,12 +123,19 @@ type Props = {
 const load = (src: string) =>
   new Promise<HTMLImageElement | null>((res) => {
     const im = new Image()
-    im.onload = () => res(im)
+    // dekodowanie poza głównym wątkiem, zanim obraz trafi na kartę graficzną
+    im.onload = () => im.decode().then(() => res(im), () => res(im))
     im.onerror = () => res(null)
     im.src = src
   })
 
-export default function PaperIntro({ box, world, mode = 'open', rate = 1, onStart, onMark, onDone, onFail, abort }: Props) {
+/** średni kolor ścian pokoju (policzony raz z grafik): tektura każdego pudełka ma odcień swoich ścian */
+const WALL: Record<'dev' | 'ceo', [number, number, number][]> = {
+  dev: [[0.7, 0.44, 0.28], [0.72, 0.56, 0.4], [0.71, 0.41, 0.29], [0.56, 0.29, 0.24], [0.44, 0.23, 0.14]],
+  ceo: [[0.6, 0.42, 0.3], [0.55, 0.41, 0.31], [0.77, 0.62, 0.5], [0.68, 0.41, 0.23], [0.51, 0.33, 0.26]],
+}
+
+export default function PaperIntro({ box, world, mode = 'open', fading = false, rate = 1, onStart, onMark, onDone, onFail, abort }: Props) {
   const cvRef = useRef<HTMLCanvasElement>(null)
   const lampRef = useRef<HTMLDivElement>(null)
   const glowRef = useRef<HTMLSpanElement>(null)
@@ -195,11 +216,11 @@ export default function PaperIntro({ box, world, mode = 'open', rate = 1, onStar
       off += n
     }
     const U = (n: string) => g.getUniformLocation(prog, n)
-    const u = { L: U('uL'), Lw: U('uLw'), asp: U('uAsp'), flat: U('uFlat'), on: U('uOn'), open: U('uOpen'), gab: U('uGab') }
+    const u = { L: U('uL'), Lw: U('uLw'), asp: U('uAsp'), flat: U('uFlat'), on: U('uOn'), open: U('uOpen'), gab: U('uGab'), cr: U('uCr'), px: U('uPx'), wall: U('uWall') }
     g.uniform1i(U('uTex'), 0)
     g.uniform1i(U('uDep'), 1)
 
-    const tex = (im: HTMLImageElement | null, premul: boolean) => {
+    const tex = (im: HTMLImageElement | HTMLCanvasElement | null, premul: boolean) => {
       const t = g.createTexture()
       g.bindTexture(g.TEXTURE_2D, t)
       g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premul)
@@ -208,6 +229,19 @@ export default function PaperIntro({ box, world, mode = 'open', rate = 1, onStar
       for (const p of [g.TEXTURE_MIN_FILTER, g.TEXTURE_MAG_FILTER]) g.texParameteri(g.TEXTURE_2D, p, g.LINEAR)
       for (const p of [g.TEXTURE_WRAP_S, g.TEXTURE_WRAP_T]) g.texParameteri(g.TEXTURE_2D, p, g.CLAMP_TO_EDGE)
       return t
+    }
+
+    // ekrany z kodem: ten sam napis, który za chwilę pokaże canvas w pokoju
+    const withScreens = (im: HTMLImageElement, i: number) => {
+      if (!hasScreens(world, i)) return im
+      const c = document.createElement('canvas')
+      c.width = im.naturalWidth
+      c.height = im.naturalHeight
+      const x = c.getContext('2d')
+      if (!x) return im
+      x.drawImage(im, 0, 0)
+      printScreens(x, world, i, c.width, c.height)
+      return c
     }
 
     const P = W * 0.95 // odległość oka
@@ -292,12 +326,10 @@ export default function PaperIntro({ box, world, mode = 'open', rate = 1, onStar
       if (dead || ended) return
       if (g.isContextLost()) return fail()
       if (imgs.length < 5 || imgs.some((im) => !im)) return fail()
-      let tx: { c: WebGLTexture | null; d: WebGLTexture | null }[]
-      try {
-        tx = rooms.map((_, i) => ({ c: tex(imgs[i], true), d: tex(deps[i], false) }))
-      } catch {
-        return fail()
-      }
+      const tx: { c: WebGLTexture | null; d: WebGLTexture | null }[] = []
+      const walls = WALL[world]
+      // telefon: lampa gaśnie w cieniu tuż pod przyciskami (nie wjeżdża za nagłówek)
+      const cta = narrow ? document.querySelector('[data-cta]') : null
       const marks = new Set<string>()
       let t = 0
       let last = 0
@@ -321,6 +353,11 @@ export default function PaperIntro({ box, world, mode = 'open', rate = 1, onStar
         const lx = closing ? 0.5 * W : 0.5 * W + Math.sin(th) * LEN
         const ly = closing ? -0.05 * H : PIV + Math.cos(th) * LEN
         if (lampRef.current) lampRef.current.style.transform = `translate3d(0,${(-lift * 0.95 * H).toFixed(1)}px,0) rotate(${((-th * 180) / Math.PI).toFixed(2)}deg)`
+        if (cta && lampRef.current) {
+          const hr = host.getBoundingClientRect()
+          const y = hr.top + ((ly - lift * 0.95 * H) * hr.height) / H
+          lampRef.current.style.opacity = clamp((y - cta.getBoundingClientRect().bottom - 6) / 34).toFixed(3)
+        }
         // telefon: panorama przycina scenę u góry — poświata gaśnie, zanim dojdzie do krawędzi (bez prostej linii cięcia)
         if (glowRef.current && narrow) glowRef.current.style.opacity = clamp((ly - lift * 0.95 * H + 8 + 0.28 * H * (1 - clamp((t - 1500) / 450))) / (0.13 * H)).toFixed(3)
         g.clearColor(0, 0, 0, 0)
@@ -345,8 +382,14 @@ export default function PaperIntro({ box, world, mode = 'open', rate = 1, onStar
           g.uniform1f(u.flat, 1 - open)
           g.uniform3f(u.open, clamp(Math.abs(gab) / 1.6), 0, 0)
           g.uniform1f(u.gab, CREASE[i].g)
+          g.uniform3f(u.wall, walls[i][0], walls[i][1], walls[i][2])
+          g.uniform2f(u.px, 1 / (r.w * dpr), 1 / (r.h * dpr))
           g.uniform1f(u.on, closing ? 1 - smooth((tc - 20) / 260) : flick(t - LIT[i]))
-          g.drawArrays(g.TRIANGLES, 0, n)
+          // tył i boczne ścianki, potem szczyt (inna oś zgięcia i kierunek fali tektury)
+          g.uniform4f(u.cr, CREASE[i].l, CREASE[i].r, 240, 0)
+          g.drawArrays(g.TRIANGLES, 0, n - 6)
+          g.uniform4f(u.cr, CREASE[i].l, CREASE[i].r, 170, 1)
+          g.drawArrays(g.TRIANGLES, n - 6, 6)
         }
         if (!marks.has('start')) {
           marks.add('start')
@@ -354,7 +397,18 @@ export default function PaperIntro({ box, world, mode = 'open', rate = 1, onStar
         }
         raf = requestAnimationFrame(frame)
       }
-      raf = requestAnimationFrame(frame)
+      // tekstury po jednym pokoju na klatkę: wszystkie naraz blokowały słabszy telefon na ok. 100 ms
+      const upload = () => {
+        if (dead || ended) return
+        const i = tx.length
+        try {
+          tx.push({ c: tex(withScreens(imgs[i] as HTMLImageElement, i), true), d: tex(deps[i], false) })
+        } catch {
+          return fail()
+        }
+        raf = requestAnimationFrame(tx.length < rooms.length ? upload : frame)
+      }
+      upload()
     })
     // karta w tle od początku (rAF stoi) albo coś się zacięło: wyspa i tak ma być cała
     const guard = window.setTimeout(finish, 7000)
@@ -374,7 +428,7 @@ export default function PaperIntro({ box, world, mode = 'open', rate = 1, onStar
         ref={cvRef}
         aria-hidden="true"
         className="absolute pointer-events-none max-w-none"
-        style={{ left: `${VIEW.l}%`, top: `${VIEW.t}%`, width: `${VIEW.w}%`, height: `${VIEW.h}%`, zIndex: 11 }}
+        style={{ left: `${VIEW.l}%`, top: `${VIEW.t}%`, width: `${VIEW.w}%`, height: `${VIEW.h}%`, zIndex: 11, opacity: fading ? 0 : 1, transition: 'opacity .18s linear' }}
       />
       {/* papierowa lampa na kablu: obrót wokół zawieszenia wysoko nad wyspą */}
       {mode === 'open' && (

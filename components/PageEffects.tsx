@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react'
 import Lenis from 'lenis'
-import { navigateTo } from '@/components/scrollNav'
+import { markHash, navigateTo } from '@/components/scrollNav'
 
 /**
  * Efekty całej strony, bez własnego DOM:
@@ -13,11 +13,24 @@ import { navigateTo } from '@/components/scrollNav'
  */
 export default function PageEffects() {
   useEffect(() => {
-    // hero ma zawsze startować od góry (wejście wyspy), więc bez przywracania scrolla po odświeżeniu
+    // zwykłe wejście: hero startuje od góry (wejście wyspy). Odświeżenie i Wstecz: wracamy tam, gdzie
+    // czytelnik był (miejsce zapisuje skrypt w app/layout.tsx), a wyspa stoi już rozłożona
     if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
     // …ale nie, jeśli użytkownik zaczął już przewijać przed hydracją (wolny telefon) — skok na górę
     // w trakcie przewijania palcem to najgorsze, co może się stać (flaga z app/layout.tsx)
-    if (!location.hash && !(window as unknown as { __userScrolled?: boolean }).__userScrolled) window.scrollTo(0, 0)
+    const w = window as unknown as { __userScrolled?: boolean; __pos?: { y: number } }
+    const pos = w.__pos
+    const back: number[] = []
+    if (pos) {
+      // korekta po rozłożeniu przypiętych sekcji i doładowaniu obrazów (przeglądarka przesuwa wtedy stronę sama),
+      // dopóki użytkownik nie przewinie, nie dotknie ani nie kliknie (flaga z app/layout.tsx)
+      const go = () => {
+        if (w.__userScrolled || Math.abs(window.scrollY - pos.y) < 2) return
+        window.scrollTo({ top: pos.y, behavior: 'instant' })
+      }
+      go()
+      for (const ms of [60, 150, 300, 600, 1000]) back.push(window.setTimeout(go, ms))
+    } else if (!location.hash && !w.__userScrolled) window.scrollTo(0, 0)
     // kotwice (#about, #brands/coderiv, # = góra) przez wspólną nawigację: pasek, przypięte sceny,
     // głębokie linki; działa też bez Lenisa (prefers-reduced-motion → skok bez animacji)
     const onClick = (e: MouseEvent) => {
@@ -25,7 +38,10 @@ export default function PageEffects() {
       const a = (e.target as HTMLElement).closest('a[href^="#"]') as HTMLAnchorElement | null
       if (!a) return
       const href = a.getAttribute('href') ?? '#'
-      if (navigateTo(href)) e.preventDefault()
+      if (navigateTo(href)) {
+        e.preventDefault()
+        markHash(href)
+      }
     }
     document.addEventListener('click', onClick)
     // zmiana hasha bez przeładowania (wklejony link, wstecz/dalej) — ta sama nawigacja
@@ -87,7 +103,7 @@ export default function PageEffects() {
     }
     // wejście z linkiem do sekcji (np. /#contact, /#brands/coderiv) — skaczemy sami, po ułożeniu fontów
     let t = 0
-    if (location.hash && location.hash !== '#') {
+    if (!pos && location.hash && location.hash !== '#') {
       const hash = location.hash
       t = window.setTimeout(() => {
         const go = () => navigateTo(hash, { instant: true })
@@ -97,6 +113,7 @@ export default function PageEffects() {
     }
     return () => {
       clearTimeout(t)
+      back.forEach(clearTimeout)
       cancelAnimationFrame(raf)
       offTouch()
       document.removeEventListener('click', onClick)

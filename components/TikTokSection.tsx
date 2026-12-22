@@ -63,8 +63,8 @@ export default function TikTokSection() {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Open @kacper.senior.dev on TikTok"
-                className="group absolute right-[16%] sm:right-[12%] bottom-[9%] block"
-                initial={reduce ? false : { y: 46, opacity: 0, rotate: -7 }}
+                className="group absolute right-[15%] sm:right-[13%] bottom-[7.5%] block isolate"
+                initial={reduce ? false : { y: 34, opacity: 0, rotate: -7 }}
                 whileInView={{ y: 0, opacity: 1, rotate: 0 }}
                 // telefon wchodzi dopiero, gdy pokój za nim już wstał (pop-up zależny od scrolla)
                 // (próg 0.6, nie 1: obrócony element nigdy nie ma równych 100% w kadrze — telefon zostawał niewidoczny)
@@ -72,39 +72,38 @@ export default function TikTokSection() {
                 transition={{ type: 'spring', stiffness: 150, damping: 15, delay: 0.25, opacity: { duration: 0.15, delay: 0.25 } }}
                 whileHover={reduce ? undefined : { y: -6, rotate: -1 }}
               >
-                <div className="relative w-[7.375rem] sm:w-[9.375rem] aspect-[9/18.5] rounded-[1.625rem] p-[0.4375rem] bg-gradient-to-b from-[#2a1d15] to-[#130c08] border border-cocoa-500/70 shadow-[0_40px_80px_-20px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(232,132,58,0.4)]">
-                  {/* ekran telefonu to ilustracja (nazwę linku daje aria-label) — drobne napisy UI są częścią grafiki */}
-                  <div aria-hidden="true" className="relative w-full h-full rounded-[1.25rem] overflow-hidden bg-cocoa-900">
-                    <Image src="/tiktok-thumbnail.png" alt="TikTok content preview" fill sizes="(min-width: 640px) 16rem, 12rem" className="object-cover transition-transform duration-700 group-hover:scale-105" />
-                    <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-transparent to-black/70" />
+                {/* telefon wycięty z tektury: matowa obudowa z jasną krawędzią cięcia, ekran to wklejony wydruk, z tyłu
+                    podpórka, a nick na naklejonym pasku papieru (szerszym niż telefon, więc mieści się cały) */}
+                <span aria-hidden="true" className="card-phone__foot" />
+                <div className="card-phone w-[5.75rem] sm:w-[7rem] aspect-[9/17]">
+                  {/* ekran telefonu to ilustracja (nazwę linku daje aria-label): drobne napisy UI są częścią grafiki */}
+                  <div aria-hidden="true" className="card-phone__print">
+                    <Image src="/tiktok-thumbnail.png" alt="TikTok content preview" fill sizes="(min-width: 640px) 12rem, 10rem" className="object-cover" />
+                    <span className="card-phone__ink" />
                     {/* nagrywanie */}
-                    <div className="absolute top-6 left-2 right-2 flex items-center justify-between font-mono text-[0.5rem] sm:text-[0.5625rem] text-white">
-                      <span className="flex items-center gap-1.5 px-1.5 py-0.5 rounded-full bg-black/45 backdrop-blur-sm">
-                        <span className={`w-2 h-2 rounded-full bg-[#ff3b30] ${reduce ? '' : 'animate-rec'}`} />
+                    <div className="absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between font-mono text-[0.44rem] sm:text-[0.5rem] text-ink">
+                      <span className="flex items-center gap-1 px-1 py-0.5 bg-cream shadow-[0_1px_1px_rgba(0,0,0,0.4)]">
+                        <span className={`w-1.5 h-1.5 rounded-full bg-[#c8321f] ${reduce ? '' : 'animate-rec'}`} />
                         REC <RecTimer run={inView && !reduce} />
                       </span>
-                      <FaTiktok className="w-3.5 h-3.5" />
+                      <FaTiktok className="w-3 h-3 text-cream" />
                     </div>
-                    {/* przycisk play pod napisem z miniatury (nie zasłania go) */}
-                    <div className="absolute inset-x-0 top-[64%] grid place-items-center">
-                      <span
-                        className="w-12 h-12 rounded-full grid place-items-center bg-accent/90 transition-transform duration-300 group-hover:scale-110"
-                        style={{ boxShadow: '0 10px 40px -8px rgb(var(--accent-rgb) / 0.7)' }}
-                      >
-                        <svg className="w-5 h-5 text-night ml-0.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                    {/* przycisk play: krążek z papieru */}
+                    <div className="absolute inset-x-0 top-[59%] grid place-items-center">
+                      <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full grid place-items-center bg-accent shadow-[0_2px_0_rgba(0,0,0,0.35),0_5px_6px_-1px_rgba(0,0,0,0.5)]">
+                        <svg className="w-4 h-4 text-night ml-0.5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                           <path d="M8 5v14l11-7z" />
                         </svg>
                       </span>
                     </div>
-                    <div className="absolute bottom-2.5 left-2.5 right-2.5">
-                      <p className="text-white font-display text-[0.59rem] sm:text-[0.8125rem] leading-tight truncate">@kacper.senior.dev</p>
-                      <p className="font-mono text-[0.5rem] sm:text-[0.5625rem] text-white/70 truncate">Polish dev community</p>
-                    </div>
                   </div>
-                  <span aria-hidden="true" className="absolute top-[0.8125rem] left-1/2 -translate-x-1/2 w-12 h-3 rounded-full bg-black" />
                 </div>
-                {/* cień telefonu na podłodze pokoju */}
-                <span aria-hidden="true" className="absolute left-[8%] right-[8%] -bottom-2 h-3 rounded-[50%] bg-black/70 blur-[5px] -z-10" />
+                <div aria-hidden="true" className="card-phone__label">
+                  <p className="text-[0.625rem] sm:text-[0.7rem] leading-tight">@kacper.senior.dev</p>
+                  <p className="text-[0.5rem] sm:text-[0.5625rem] leading-tight text-ink/70">Polish dev community</p>
+                </div>
+                {/* cień na podłodze pokoju */}
+                <span aria-hidden="true" className="absolute -left-[6%] -right-[22%] -bottom-1.5 h-3 rounded-[50%] bg-black/60 blur-[4px] -z-10" />
               </motion.a>
             </div>
           </div>

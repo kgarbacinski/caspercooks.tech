@@ -106,6 +106,11 @@ export default function Navigation() {
         scrolled ? 'bg-night/95 lg:backdrop-blur-md border-b border-cocoa-500/40' : 'bg-transparent'
       }`}
     >
+      {/* na górze strony: miękki cień pod linkami, żeby lampa i figurka z hero przechodziły POD menu, a nie przez napisy */}
+      <div
+        aria-hidden="true"
+        className={`absolute inset-x-0 top-0 h-24 pointer-events-none -z-10 bg-gradient-to-b from-night via-night/85 to-transparent transition-opacity duration-300 ${scrolled ? 'opacity-0' : 'opacity-100'}`}
+      />
       {/* data-nav-bar: wysokość paska dla nawigacji po stronie (components/scrollNav) */}
       <div ref={barRef} data-nav-bar className="max-w-7xl mx-auto px-4 sm:px-8 h-16 sm:h-20 flex items-center justify-between">
         <Brand theme={theme} />

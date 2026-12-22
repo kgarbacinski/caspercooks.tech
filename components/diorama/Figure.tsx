@@ -25,6 +25,15 @@ export type FigureHandle = {
 
 const ASPECT = FRAME.h / FRAME.w
 
+/** przesunięcie w górę (w wysokościach figurki), przy którym cała jest za górną krawędzią okna albo kadru panoramy */
+function above(el: HTMLElement) {
+  const box = el.parentElement as HTMLElement
+  const r = box.getBoundingClientRect()
+  const clip = Math.max(0, el.closest('[data-pan]')?.getBoundingClientRect().top ?? 0)
+  const k = r.height / Math.max(1, box.offsetHeight)
+  return Math.min(-1.35, -((r.bottom - clip) / k / Math.max(1, box.offsetHeight)) - 0.12)
+}
+
 const Figure = forwardRef<FigureHandle, { theme: Theme; dim: boolean; reduce: boolean; hi?: boolean }>(function Figure(
   { theme, dim, reduce, hi = false },
   ref,
@@ -49,9 +58,11 @@ const Figure = forwardRef<FigureHandle, { theme: Theme; dim: boolean; reduce: bo
     setPose('jump')
     await animate(scope.current, { scaleY: 1.08, scaleX: 0.95, y: '-70%', x: '60%', rotate: 14 }, { duration: 0.32, ease: [0.2, 0.8, 0.4, 1] })
     if (gen.current !== run) return
-    // łukiem w górę i w prawo, nad pokojami, z dala od tekstu (nie przez skałę)
+    // wyskakuje poza górną krawędź tak samo, jak później wpada nowa figurka (nieprzezroczysta, nie blednie w powietrzu)
     setPresent(false)
-    await animate(scope.current, { y: '-85%', x: '320%', rotate: 60, scaleY: 0.9, scaleX: 0.9, opacity: 0 }, { duration: 0.6, ease: [0.3, 0, 0.7, 1] })
+    await animate(scope.current, { y: `${(above(scope.current) * 100).toFixed(1)}%`, x: '95%', rotate: 22 }, { duration: 0.42, ease: [0.45, 0, 0.8, 0.6] })
+    if (gen.current !== run) return
+    animate(scope.current, { opacity: 0 }, { duration: 0 })
   }, [animate, scope])
 
   const hide = useCallback(() => {
@@ -72,11 +83,14 @@ const Figure = forwardRef<FigureHandle, { theme: Theme; dim: boolean; reduce: bo
     setBusy(true)
     setPose('jump')
     setPresent(true)
+    // start zza górnej krawędzi widocznego obszaru (okno albo kadr panoramy na telefonie): figurka jest od razu
+    // nieprzezroczysta i wpada w kadr, zamiast pojawiać się w powietrzu
+    const from = above(scope.current)
     // jawne klatki startowe: niezależnie od tego, gdzie skończyła poprzednia sekwencja
     await animate(
       scope.current,
-      { opacity: [0, 1, 1], y: ['-135%', '-95%', '0%'], x: ['-25%', '-18%', '0%'], rotate: [-14, -10, 0], scaleX: [0.94, 0.94, 0.94], scaleY: [1.06, 1.06, 1.06] },
-      { duration: 0.5, ease: [0.45, 0, 0.95, 0.55], times: [0, 0.15, 1] },
+      { opacity: [1, 1], y: [`${(from * 100).toFixed(1)}%`, '0%'], x: ['-25%', '0%'], rotate: [-14, 0], scaleX: [0.94, 0.94], scaleY: [1.06, 1.06] },
+      { duration: 0.5, ease: [0.45, 0.1, 0.95, 0.7] },
     )
     if (gen.current !== run) return
     setPose('stand')
