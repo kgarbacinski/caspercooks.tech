@@ -1,6 +1,6 @@
 'use client'
 
-import { forwardRef, useEffect, useRef, useState } from 'react'
+import { useCallback, forwardRef, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AnimatePresence, motion, useInView, useMotionValueEvent, useSpring, useTransform } from 'framer-motion'
 import { usePageScrollProgress } from '@/hooks/usePageScroll'
@@ -297,7 +297,11 @@ export default function AboutSection() {
   const cursor = useRef({ x: 0, y: 0 })
   // lampa w pokoju: przechodzi z lewej na prawą z kolejnymi notatkami i reaguje na kursor
   const lamp = useRef<DepthTarget>({ x: -1, y: -0.3, k: 0 })
-  const lampCv = useRef<HTMLCanvasElement>(null)
+  const lampCv = useRef<HTMLDivElement>(null)
+  // przy podmianie pokoju stary znika już po wejściu nowego: jego odpięcie nie może wyzerować nowej warstwy
+  const keepLamp = useCallback((el: HTMLDivElement | null) => {
+    if (el) lampCv.current = el
+  }, [])
   const roomLayer = useRef<HTMLDivElement>(null)
   const figEl = useRef<HTMLDivElement>(null)
   const figShade = useRef<HTMLDivElement>(null)
@@ -335,7 +339,7 @@ export default function AboutSection() {
   const mPeek = useRef<DepthTarget>({ x: 0, y: 0 })
   const mLayer = useRef<HTMLDivElement>(null)
   const mLamp = useRef<DepthTarget>({ x: -0.9, y: -0.3, k: 1 })
-  const mLampCv = useRef<HTMLCanvasElement>(null)
+  const mLampCv = useRef<HTMLDivElement>(null)
   const mProg = usePageScrollProgress(mRoom, ['start end', 'end start'])
   useMotionValueEvent(mProg, 'change', (v) => {
     mPeek.current = { x: 0, y: Math.max(-1, Math.min(1, (0.5 - v) * 2.2)) }
@@ -395,7 +399,7 @@ export default function AboutSection() {
                     />
                     {/* ten sam stan ekranów co w hero (wspólny model) — podmiana przy wjeździe kamery jest niewidoczna */}
                     {reduce ? <StillScreens world={KEY[story]} room={0} /> : <RoomAmbient world={KEY[story]} room={0} run={sceneInView} show hi />}
-                    {!reduce && <canvas ref={lampCv} aria-hidden="true" width={1} height={1} className="absolute inset-0 w-full h-full pointer-events-none" />}
+                    {!reduce && <div ref={keepLamp} aria-hidden="true" className="absolute inset-0 w-full h-full pointer-events-none" />}
                     </div>
                   </motion.div>
                 </AnimatePresence>
@@ -499,7 +503,7 @@ export default function AboutSection() {
             />
             {/* te same żywe animacje pokoju co w hero i w scenie desktopowej (ekrany z kodem / okna miasta…) */}
             {reduce ? <StillScreens world={KEY[story]} room={0} /> : <RoomAmbient world={KEY[story]} room={0} run={mInView} show lite hi />}
-            {!reduce && <canvas ref={mLampCv} aria-hidden="true" width={1} height={1} className="absolute inset-0 w-full h-full pointer-events-none" />}
+            {!reduce && <div ref={mLampCv} aria-hidden="true" className="absolute inset-0 w-full h-full pointer-events-none" />}
           </div>
           <div aria-hidden="true" className="absolute bottom-0 right-[-10%] h-[72%]">
             {/* eslint-disable-next-line @next/next/no-img-element */}

@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, MutableRefObject, RefObject } from 'react'
 import EffectBoundary from '@/components/ui/EffectBoundary'
-import { LAMP_GLSL } from './paperLight'
+import { lampGlsl } from './paperLight'
+import { loadTexture, texSize } from './texture'
+import type { TexSource } from './texture'
 
 /**
  * Pokój 2.5D: ta sama grafika pokoju + mapa głębi z AI (Depth Anything V2, casper-room/v3/depth.py)
@@ -18,8 +20,8 @@ import { LAMP_GLSL } from './paperLight'
  *    paralaksy to średnia głębia pod ich sprite'ami, a same sprite'y są "zamrożone" (maska w shaderze),
  *    więc nic się nie rozjeżdża,
  *  - opcjonalny kontur (papierowa krawędź przy hoverze) liczony z alfy PRZESUNIĘTEGO obrazu,
- *  - `light`: lampa nad pokojem (ten sam kontekst GL): jasność i cienie z mapy głębi rysowane na osobny,
- *    przezroczysty canvas rodzica, który leży NAD żywymi animacjami pokoju,
+ *  - `light`: lampa nad pokojem: jasność i cienie z mapy głębi na osobnym canvasie WebGL, wstawianym do warstwy rodzica
+ *    NAD żywymi animacjami pokoju (kopiowanie ze wspólnego canvasa dawało w Safari stare klatki),
  *  - `followers`: elementy DOM stojące przed pokojem (figurka) przesuwane jak obiekty o danej głębi.
  */
 
@@ -45,7 +47,7 @@ type Props = {
   rim?: boolean
   followers?: { el: RefObject<HTMLElement | null>; depth: number }[]
   /** lampa: canvas nad pokojem, siła 0..1 i cel w [-1, 1] (domyślnie ten sam co `target`) */
-  light?: { canvas: RefObject<HTMLCanvasElement | null>; k: number; target?: MutableRefObject<DepthTarget> }
+  light?: { canvas: RefObject<HTMLElement | null>; k: number; target?: MutableRefObject<DepthTarget> }
   /** klasy/styl <img> i canvasa (filtry jasności itp.) */
   className?: string
   style?: CSSProperties
@@ -84,17 +86,20 @@ void main(){
   gl_FragColor=c;
 }`
 
-// lampa: wynik to warstwa do nałożenia na gotowy pokój — alfa przyciemnia cień, rgb dodaje ciepłe światło
+// lampa: warstwa nakładana w trybie „overlay”: szary 0.5 nic nie zmienia, ciemniejszy przyciemnia, jaśniejszy i cieplejszy
+// doświetla to, co NAPRAWDĘ jest pod spodem (także ruchome drzwi skarbca czy ekrany). Kolor nigdy nie jest większy
+// niż przezroczystość: wcześniej był, Chrome go dodawał, a Safari przekręcał kanał i litery robiły się zielone.
 const FL = `precision highp float;
 varying vec2 v;
 uniform sampler2D uTex,uDep;
-uniform vec2 uOff;
+uniform vec2 uOff,uPx;
 uniform vec3 uL;
 uniform float uRef,uAsp,uK;
 uniform vec4 uFz[8];
 uniform int uN;
-${LAMP_GLSL}
+${lampGlsl(0.45, 0.4)}
 float frz(vec2 q){float f=0.;for(int i=0;i<8;i++){if(i>=uN)break;vec4 r=uFz[i];vec2 d=max(r.xy-q,q-r.zw);f=max(f,1.-smoothstep(0.,.035,max(d.x,d.y)));}return f;}
+float ina(vec2 q){return texture2D(uTex,q).a*step(0.,q.x)*step(q.x,1.)*step(0.,q.y)*step(q.y,1.);}
 void main(){
   vec2 q=v-uOff*(texture2D(uDep,v).r-uRef)*(1.-frz(v));
   vec4 c=texture2D(uTex,q);
@@ -102,8 +107,11 @@ void main(){
   float glow=smoothstep(.72,.95,max(c.r,max(c.g,c.b)));
   // więcej doświetlenia niż cienia: pokój nie robi się ciemniejszy od samej grafiki, a cienie nie brudzą mebli
   float dark=uK*.3*(1.-smoothstep(.0,.62,lit))*(1.-.75*glow);
-  vec3 add=c.rgb*vec3(1.,.8,.55)*smoothstep(.22,.85,lit)*uK*.8;
-  gl_FragColor=vec4(add,dark*c.a);
+  vec3 gain=1.-dark+vec3(1.,.8,.55)*smoothstep(.22,.85,lit)*uK*.8;
+  // światło kończy się tuż przed krawędzią pokoju: poza nią „overlay” nie ma czego rozjaśniać i zostawiałby szarą obwódkę
+  float a=min(ina(q),min(min(ina(q+vec2(uPx.x,0.)),ina(q-vec2(uPx.x,0.))),min(ina(q+vec2(0.,uPx.y)),ina(q-vec2(0.,uPx.y)))));
+  a=smoothstep(.5,1.,a);
+  gl_FragColor=vec4(clamp(gain*.5,0.,.92)*a,a);
 }`
 
 // głębia pod elementami (średnia) — czytana z małej kopii mapy na CPU
@@ -111,22 +119,20 @@ const depthCache = new Map<string, Promise<{ data: Uint8ClampedArray; w: number;
 function depthPixels(src: string) {
   let p = depthCache.get(src)
   if (!p) {
-    p = new Promise((res) => {
-      const img = new Image()
-      img.onload = () => {
+    p = loadTexture(src, false)
+      .then((img) => {
+        const [iw, ih] = texSize(img)
         const w = 96
-        const h = Math.max(1, Math.round((img.naturalHeight / img.naturalWidth) * w))
+        const h = Math.max(1, Math.round((ih / iw) * w))
         const c = document.createElement('canvas')
         c.width = w
         c.height = h
         const ctx = c.getContext('2d', { willReadFrequently: true })
-        if (!ctx) return res(null)
+        if (!ctx) return null
         ctx.drawImage(img, 0, 0, w, h)
-        res({ data: ctx.getImageData(0, 0, w, h).data, w, h })
-      }
-      img.onerror = () => res(null)
-      img.src = src
-    })
+        return { data: ctx.getImageData(0, 0, w, h).data, w, h }
+      })
+      .catch(() => null)
     depthCache.set(src, p)
   }
   return p
@@ -142,16 +148,6 @@ function meanDepth(px: { data: Uint8ClampedArray; w: number; h: number }, rects:
         n++
       }
   return n ? s / n / 255 : 0.5
-}
-
-function loadImg(src: string) {
-  return new Promise<HTMLImageElement>((res, rej) => {
-    const im = new Image()
-    im.decoding = 'async'
-    im.onload = () => res(im)
-    im.onerror = rej
-    im.src = src
-  })
 }
 
 /** Pokój 2.5D w granicy błędów: gdyby WebGL mimo wszystko się wysypał, zostaje zwykły obrazek pokoju. */
@@ -189,7 +185,7 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
     return () => ro.disconnect()
   }, [srcSet])
   // tekstura WebGL = ten sam plik, który wybrała przeglądarka; zmiana wariantu podmienia teksturę w locie
-  const swapTex = useRef<(im: HTMLImageElement) => void>(() => {})
+  const swapTex = useRef<(im: TexSource) => void>(() => {})
   const texSrc = useRef('')
   const pickSrc = () => {
     // currentSrc tylko, jeśli to wariant tego samego pokoju (po zmianie motywu nowy plik może się jeszcze ładować)
@@ -252,7 +248,7 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
     let fz: number[][] = []
     const fol = (followers ?? []).map((f) => ({ ...f, px: 0 }))
 
-    const sh = (type: number, s: string) => {
+    const sh = (g: WebGLRenderingContext, type: number, s: string) => {
       const o = g.createShader(type)
       if (!o) throw new Error('webgl: createShader')
       g.shaderSource(o, s)
@@ -260,25 +256,15 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
       return o
     }
     let prog: WebGLProgram
-    let progL: WebGLProgram | null = null
     try {
       const p = g.createProgram()
       if (!p) throw new Error('webgl: createProgram')
-      g.attachShader(p, sh(g.VERTEX_SHADER, VS))
-      g.attachShader(p, sh(g.FRAGMENT_SHADER, FS))
+      g.attachShader(p, sh(g, g.VERTEX_SHADER, VS))
+      g.attachShader(p, sh(g, g.FRAGMENT_SHADER, FS))
       g.bindAttribLocation(p, 0, 'p')
       g.linkProgram(p)
       if (!g.getProgramParameter(p, g.LINK_STATUS) && !g.isContextLost()) throw new Error('webgl: link')
       prog = p
-      // osobny shader lampy; gdyby się nie skompilował, pokój działa bez niej
-      const l = lightRef.current ? g.createProgram() : null
-      if (l) {
-        g.attachShader(l, sh(g.VERTEX_SHADER, VS))
-        g.attachShader(l, sh(g.FRAGMENT_SHADER, FL))
-        g.bindAttribLocation(l, 0, 'p')
-        g.linkProgram(l)
-        if (g.getProgramParameter(l, g.LINK_STATUS)) progL = l
-      }
       g.useProgram(p)
     } catch {
       // brak zasobów GL (limit kontekstów, utracony kontekst) — zostaje zwykły obrazek
@@ -303,16 +289,7 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
     g.uniform1i(U('uTex'), 0)
     g.uniform1i(U('uDep'), 1)
 
-    const uLamp: Record<string, WebGLUniformLocation | null> = {}
-    if (progL) {
-      g.useProgram(progL)
-      for (const n of ['uOff', 'uL', 'uRef', 'uAsp', 'uK', 'uFz', 'uN']) uLamp[n] = g.getUniformLocation(progL, n)
-      g.uniform1i(g.getUniformLocation(progL, 'uTex'), 0)
-      g.uniform1i(g.getUniformLocation(progL, 'uDep'), 1)
-      g.useProgram(prog)
-    }
-
-    const tex = (unit: number, im: HTMLImageElement, premul: boolean) => {
+    const tex = (g: WebGLRenderingContext, unit: number, im: TexSource, premul: boolean) => {
       const t = g.createTexture()
       g.activeTexture(g.TEXTURE0 + unit)
       g.bindTexture(g.TEXTURE_2D, t)
@@ -363,38 +340,73 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
       uRef = px ? meanDepth(px, rects) : 0.5
     }
 
-    // lampa: rysowana w rogu tego samego canvasa i kopiowana na warstwę nad animacjami, zanim pokój
-    // zostanie narysowany na nowo (jeden kontekst GL na pokój). Miękkie cienie → wystarcza 1 px na px CSS.
-    const drawLamp = () => {
-      const out = lightRef.current?.canvas.current
-      if (!progL || !out) return
-      const w = Math.min(cv.width, Math.round(cv.offsetWidth * (1 - 2 * pad)))
-      const h = Math.min(cv.height, Math.round(cv.offsetHeight * (1 - 2 * pad)))
-      if (w < 2 || h < 2) return
-      if (out.width !== w || out.height !== h) {
-        out.width = w
-        out.height = h
+    // lampa: własny canvas i kontekst (warstwa nad animacjami pokoju). Miękkie światło → wystarcza 1 px na px CSS.
+    // Brak kontekstu albo błąd shadera = pokój bez lampy.
+    let lit: { g: WebGLRenderingContext; cv: HTMLCanvasElement; u: Record<string, WebGLUniformLocation | null> } | null = null
+    let lampTex: [TexSource, TexSource] | null = null // czeka na warstwę rodzica
+    const makeLamp = (im: TexSource, dm: TexSource) => {
+      const host = lightRef.current?.canvas.current
+      if (!host) return
+      const lc = document.createElement('canvas')
+      lc.width = lc.height = 1
+      lc.style.cssText = 'width:100%;height:100%'
+      host.style.mixBlendMode = 'overlay'
+      const l = lc.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false })
+      if (!l || l.isContextLost()) return
+      try {
+        const p = l.createProgram()
+        if (!p) throw new Error('webgl: createProgram')
+        l.attachShader(p, sh(l, l.VERTEX_SHADER, VS))
+        l.attachShader(p, sh(l, l.FRAGMENT_SHADER, FL))
+        l.bindAttribLocation(p, 0, 'p')
+        l.linkProgram(p)
+        if (!l.getProgramParameter(p, l.LINK_STATUS)) throw new Error('webgl: link')
+        l.useProgram(p)
+        l.bindBuffer(l.ARRAY_BUFFER, l.createBuffer())
+        l.bufferData(l.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), l.STATIC_DRAW)
+        l.enableVertexAttribArray(0)
+        l.vertexAttribPointer(0, 2, l.FLOAT, false, 0, 0)
+        tex(l, 0, im, true)
+        tex(l, 1, dm, false)
+        const u: Record<string, WebGLUniformLocation | null> = {}
+        for (const n of ['uOff', 'uPx', 'uL', 'uRef', 'uAsp', 'uK', 'uFz', 'uN']) u[n] = l.getUniformLocation(p, n)
+        l.uniform1i(l.getUniformLocation(p, 'uTex'), 0)
+        l.uniform1i(l.getUniformLocation(p, 'uDep'), 1)
+        host.appendChild(lc)
+        lit = { g: l, cv: lc, u }
+      } catch {
+        l.getExtension('WEBGL_lose_context')?.loseContext()
       }
-      const c2 = out.getContext('2d')
-      if (!c2) return
-      c2.clearRect(0, 0, w, h)
+    }
+    const dropLamp = () => {
+      lit?.cv.remove()
+      lit?.g.getExtension('WEBGL_lose_context')?.loseContext()
+      lit = null
+    }
+    const drawLamp = () => {
+      if (!lit || lit.g.isContextLost()) return
+      const { g: l, cv: lc, u } = lit
+      const w = Math.round(cv.offsetWidth * (1 - 2 * pad))
+      const h = Math.round(cv.offsetHeight * (1 - 2 * pad))
+      if (w < 2 || h < 2) return
+      if (lc.width !== w || lc.height !== h) {
+        lc.width = w
+        lc.height = h
+        l.viewport(0, 0, w, h)
+      }
+      l.clearColor(0, 0, 0, 0)
+      l.clear(l.COLOR_BUFFER_BIT)
       if (lamp.k < 0.004) return
       const asp = h / w
-      g.useProgram(progL)
-      g.viewport(0, 0, w, h)
-      g.uniform2f(uLamp.uOff, cur.x * amp, (cur.y * amp) / asp)
-      g.uniform1f(uLamp.uRef, uRef)
-      g.uniform1f(uLamp.uAsp, asp)
-      g.uniform1f(uLamp.uK, lamp.k)
-      g.uniform3f(uLamp.uL, 0.5 + lamp.x * 0.56, 0.44 + lamp.y * 0.44, 0.74)
-      g.uniform1i(uLamp.uN, fz.length)
-      if (fz.length) g.uniform4fv(uLamp.uFz, new Float32Array(fz.flat().concat(Array(32 - fz.length * 4).fill(0))))
-      g.clearColor(0, 0, 0, 0)
-      g.clear(g.COLOR_BUFFER_BIT)
-      g.drawArrays(g.TRIANGLE_STRIP, 0, 4)
-      c2.drawImage(cv, 0, cv.height - h, w, h, 0, 0, w, h)
-      g.useProgram(prog)
-      g.viewport(0, 0, cv.width, cv.height)
+      l.uniform2f(u.uOff, cur.x * amp, (cur.y * amp) / asp)
+      l.uniform1f(u.uRef, uRef)
+      l.uniform2f(u.uPx, 1.5 / w, 1.5 / h)
+      l.uniform1f(u.uAsp, asp)
+      l.uniform1f(u.uK, lamp.k)
+      l.uniform3f(u.uL, 0.5 + lamp.x * 0.56, 0.44 + lamp.y * 0.44, 0.74)
+      l.uniform1i(u.uN, fz.length)
+      if (fz.length) l.uniform4fv(u.uFz, new Float32Array(fz.flat().concat(Array(32 - fz.length * 4).fill(0))))
+      l.drawArrays(l.TRIANGLE_STRIP, 0, 4)
     }
 
     const draw = () => {
@@ -428,6 +440,12 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
       cur.x += (t.x - cur.x) * 0.09
       cur.y += (t.y - cur.y) * 0.09
       const li = lightRef.current
+      // warstwa rodzica bywa gotowa później niż pokój (podmiana DEV ⇄ CEO na wolnym sprzęcie) → próbujemy, aż będzie
+      if (lampTex && li?.canvas.current) {
+        const [a, b] = lampTex
+        lampTex = null
+        makeLamp(a, b)
+      }
       const lt = li?.target?.current ?? target.current
       if (activeRef.current) {
         lamp.x += (lt.x - lamp.x) * 0.12
@@ -446,7 +464,7 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
       const rt = activeRef.current ? 0.9 : 0
       rimCur += (rt - rimCur) * 0.35
       if (Math.abs(rt - rimCur) < 0.01) rimCur = rt
-      if (cur.x !== drawn.x || cur.y !== drawn.y || rimCur !== rimDrawn || (progL && lampMoved)) {
+      if (cur.x !== drawn.x || cur.y !== drawn.y || rimCur !== rimDrawn || (lit && lampMoved)) {
         draw()
         lampDrawn.x = lamp.x
         lampDrawn.y = lamp.y
@@ -481,6 +499,7 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
       e.preventDefault()
       dead = true
       cancelAnimationFrame(raf)
+      dropLamp()
       setLive(false)
       setGl(false)
     }
@@ -497,19 +516,21 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
       if (dead || !ready || g.isContextLost()) return
       g.activeTexture(g.TEXTURE0)
       const old = g.getParameter(g.TEXTURE_BINDING_2D)
-      tex(0, im, true)
+      tex(g, 0, im, true)
       if (old) g.deleteTexture(old)
       draw()
     }
-    Promise.all([loadImg(first), loadImg(depth), measureFreeze()])
+    Promise.all([loadTexture(first, true), loadTexture(depth, false), measureFreeze()])
       .then(([im, dm]) => {
         if (dead || g.isContextLost()) return
         texSrc.current = first
-        tex(0, im, true)
-        tex(1, dm, false)
+        tex(g, 0, im, true)
+        tex(g, 1, dm, false)
         size()
         ready = true
         draw()
+        // lampa dochodzi w następnej klatce (i tak rozjaśnia się powoli od zera), żeby nie dokładać do tej
+        lampTex = [im, dm]
         // pierwsza klatka narysowana → podmiana img na canvas w następnej klatce (bez mignięcia)
         requestAnimationFrame(() => {
           if (!dead) setLive(true)
@@ -527,8 +548,7 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
       ro.disconnect()
       cv.removeEventListener('webglcontextlost', onLost)
       for (const f of fol) if (f.el.current) f.el.current.style.transform = ''
-      const lc = lightRef.current?.canvas.current
-      lc?.getContext('2d')?.clearRect(0, 0, lc.width, lc.height)
+      dropLamp()
       g.getExtension('WEBGL_lose_context')?.loseContext()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -549,7 +569,7 @@ function DepthRoomLive({ src, srcSet, sizes: sizesHint, depth, target, active, a
           const cs = e.currentTarget.currentSrc
           if (texSrc.current && cs && cs !== texSrc.current) {
             texSrc.current = cs
-            loadImg(cs).then((im) => swapTex.current(im)).catch(() => {})
+            loadTexture(cs, true).then((im) => swapTex.current(im)).catch(() => {})
           }
         }}
         draggable={false} className={className} style={{ ...style, ...(live ? { opacity: 0 } : null) }} />

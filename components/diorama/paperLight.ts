@@ -7,7 +7,8 @@
  * Układ: q = uv pokoju (v w dół), asp = wysokość / szerokość, lampa L = (u, v, wysokość nad tylną ścianą
  * w szerokościach pokoju). Zwraca 0..1.
  */
-export const LAMP_GLSL = `
+/** occ: siła cieni rzucanych, relief: siła cieniowania z kształtu (na krawędziach mebli mapa głębi jest rozmyta) */
+export const lampGlsl = (occ: number, relief: number) => `
 const float DZ=.5;
 float lampAt(sampler2D dep,vec2 q,vec3 L,float asp){
   float d=texture2D(dep,q).r;
@@ -19,7 +20,7 @@ float lampAt(sampler2D dep,vec2 q,vec3 L,float asp){
     gx+=texture2D(dep,q+vec2(e.x,s.y)).r-texture2D(dep,q+vec2(-e.x,s.y)).r;
     gy+=texture2D(dep,q+vec2(s.x,e.y)).r-texture2D(dep,q+vec2(s.x,-e.y)).r;
   }
-  vec3 n=normalize(vec3(-gx*DZ/.18,-gy*DZ/.18,1.5));
+  vec3 n=normalize(vec3(-gx*DZ/.18*${relief.toFixed(2)},-gy*DZ/.18*${relief.toFixed(2)},1.5));
   vec3 to=vec3(L.x-q.x,(L.y-q.y)*asp,L.z-d*DZ);
   float r2=dot(to,to);
   float lam=clamp(dot(n,to/sqrt(r2)),0.,1.);
@@ -32,5 +33,5 @@ float lampAt(sampler2D dep,vec2 q,vec3 L,float asp){
     float h=mix(d*DZ,L.z,t)+.022;
     occ=max(occ,smoothstep(0.,.09+.16*t,texture2D(dep,p).r*DZ-h));
   }
-  return lam*(1.-occ)/(1.+r2*1.5);
+  return lam*(1.-occ*${occ.toFixed(2)})/(1.+r2*1.5);
 }`

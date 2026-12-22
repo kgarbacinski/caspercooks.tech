@@ -3,7 +3,10 @@
 import { useEffect, useRef } from 'react'
 import type { RefObject } from 'react'
 import { ROOM_BOX } from './layout'
-import { LAMP_GLSL } from './paperLight'
+import { lampGlsl } from './paperLight'
+import { loadTexture, texSize } from './texture'
+import type { TexSource } from './texture'
+import { MQ } from '@/hooks/media'
 import { hasScreens, printScreens } from './screens'
 
 /**
@@ -39,7 +42,7 @@ const STAGGER = 105
 const OPEN = 330 // początek rozchylania względem startu pokoju
 const LAMP0 = 380 // lampa opuszczona nad lewy pokój i puszczona
 const HALF = 1500 // jedno przejście nad wyspą
-const LIT = [830, 1070, 1290, 1530, 1800] // pokój i zapala się własnym światłem
+const LIT = [600, 880, 1110, 1350, 1660] // lampa jest nad pokojem i: jej światło w nim zostaje
 const INTRO = { figure: 900, surge: 860, zoom: 1560, base: 1900, end: 2480 }
 
 /** odbicie arkusza: 1 → 0 z lekkim przestrzeleniem i powrotem (t w ms od startu) */
@@ -53,13 +56,8 @@ const smooth = (v: number) => {
   const x = clamp(v)
   return x * x * (3 - 2 * x)
 }
-/** zapalanie: błysk, zająknięcie, pełne światło (jak keyframes lights-on) */
-const flick = (t: number) => {
-  if (t <= 0) return 0
-  if (t < 110) return (t / 110) * 0.95
-  if (t < 190) return 0.95 - ((t - 110) / 80) * 0.6
-  return Math.min(1, 0.35 + ((t - 190) / 230) * 0.65)
-}
+/** własne światło pokoju przejmuje od lampy płynnie, zanim ta odpłynie (pokój nie szarzeje i nie zapala się drugi raz) */
+const glowUp = (t: number) => smooth(t / 360)
 
 const VS = `attribute vec3 aP;attribute vec2 aUv;attribute vec3 aN;attribute vec3 aW;attribute float aB;
 varying vec2 q;varying vec3 vN,vW;varying float vB;
@@ -67,7 +65,7 @@ void main(){q=aUv;vN=aN;vW=aW;vB=aB;gl_Position=vec4(aP.xy*aP.z,0.,aP.z);}`
 const FS = `precision highp float;
 varying vec2 q;varying vec3 vN,vW;varying float vB;
 uniform sampler2D uTex,uDep;uniform vec3 uL,uLw,uOpen;uniform float uAsp,uFlat,uOn,uGab;uniform vec4 uCr;uniform vec2 uPx;uniform vec3 uWall;
-${LAMP_GLSL}
+${lampGlsl(1, 1)}
 float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.5);}
 void main(){
   vec4 c=texture2D(uTex,q);
@@ -120,14 +118,7 @@ type Props = {
   abort: RefObject<boolean>
 }
 
-const load = (src: string) =>
-  new Promise<HTMLImageElement | null>((res) => {
-    const im = new Image()
-    // dekodowanie poza głównym wątkiem, zanim obraz trafi na kartę graficzną
-    im.onload = () => im.decode().then(() => res(im), () => res(im))
-    im.onerror = () => res(null)
-    im.src = src
-  })
+const load = (src: string, alpha: boolean): Promise<TexSource | null> => loadTexture(src, alpha).catch(() => null)
 
 /** średni kolor ścian pokoju (policzony raz z grafik): tektura każdego pudełka ma odcień swoich ścian */
 const WALL: Record<'dev' | 'ceo', [number, number, number][]> = {
@@ -220,7 +211,7 @@ export default function PaperIntro({ box, world, mode = 'open', fading = false, 
     g.uniform1i(U('uTex'), 0)
     g.uniform1i(U('uDep'), 1)
 
-    const tex = (im: HTMLImageElement | HTMLCanvasElement | null, premul: boolean) => {
+    const tex = (im: TexSource | HTMLCanvasElement | null, premul: boolean) => {
       const t = g.createTexture()
       g.bindTexture(g.TEXTURE_2D, t)
       g.pixelStorei(g.UNPACK_PREMULTIPLY_ALPHA_WEBGL, premul)
@@ -232,11 +223,10 @@ export default function PaperIntro({ box, world, mode = 'open', fading = false, 
     }
 
     // ekrany z kodem: ten sam napis, który za chwilę pokaże canvas w pokoju
-    const withScreens = (im: HTMLImageElement, i: number) => {
+    const withScreens = (im: TexSource, i: number) => {
       if (!hasScreens(world, i)) return im
       const c = document.createElement('canvas')
-      c.width = im.naturalWidth
-      c.height = im.naturalHeight
+      ;[c.width, c.height] = texSize(im)
       const x = c.getContext('2d')
       if (!x) return im
       x.drawImage(im, 0, 0)
@@ -317,19 +307,19 @@ export default function PaperIntro({ box, world, mode = 'open', fading = false, 
       return -AMP * Math.cos(Math.PI * s) * Math.exp(-0.22 * s)
     }
 
-    const within = (p: Promise<(HTMLImageElement | null)[]>, ms: number) =>
+    const within = (p: Promise<(TexSource | null)[]>, ms: number) =>
       Promise.race([p, new Promise<null[]>((r) => setTimeout(() => r(rooms.map(() => null)), ms))])
     // ten sam plik, który przeglądarka wybrała ze srcSet (z cache); osobny Image, bo <img> pokoju po pomiarze
     // szerokości potrafi w tej samej chwili przełączać wariant (complete = false)
-    const colors = Array.from(host.querySelectorAll('[data-room]')).map((el, i) => load(el.querySelector('img')?.currentSrc || `/diorama/v2/room-${world}-${i}.webp`))
-    Promise.all([within(Promise.all(colors), closing ? 350 : 2000), within(Promise.all(rooms.map((_, i) => load(`/diorama/v2/depth-${world}-${i}.webp`))), closing ? 250 : 1500)]).then(([imgs, deps]) => {
+    const colors = Array.from(host.querySelectorAll('[data-room]')).map((el, i) => load(el.querySelector('img')?.currentSrc || `/diorama/v2/room-${world}-${i}.webp`, true))
+    Promise.all([within(Promise.all(colors), closing ? 350 : 2000), within(Promise.all(rooms.map((_, i) => load(`/diorama/v2/depth-${world}-${i}.webp`, false))), closing ? 250 : 1500)]).then(([imgs, deps]) => {
       if (dead || ended) return
       if (g.isContextLost()) return fail()
       if (imgs.length < 5 || imgs.some((im) => !im)) return fail()
       const tx: { c: WebGLTexture | null; d: WebGLTexture | null }[] = []
       const walls = WALL[world]
-      // telefon: lampa gaśnie w cieniu tuż pod przyciskami (nie wjeżdża za nagłówek)
-      const cta = narrow ? document.querySelector('[data-cta]') : null
+      // układ w jednej kolumnie (telefon pionowo i poziomo, tablet): lampa gaśnie w cieniu tuż pod przyciskami (nie wjeżdża za nagłówek)
+      const cta = !window.matchMedia(MQ.lg).matches ? document.querySelector('[data-cta]') : null
       const marks = new Set<string>()
       let t = 0
       let last = 0
@@ -353,10 +343,16 @@ export default function PaperIntro({ box, world, mode = 'open', fading = false, 
         const lx = closing ? 0.5 * W : 0.5 * W + Math.sin(th) * LEN
         const ly = closing ? -0.05 * H : PIV + Math.cos(th) * LEN
         if (lampRef.current) lampRef.current.style.transform = `translate3d(0,${(-lift * 0.95 * H).toFixed(1)}px,0) rotate(${((-th * 180) / Math.PI).toFixed(2)}deg)`
+        if (!cta && lampRef.current) lampRef.current.style.opacity = '1'
         if (cta && lampRef.current) {
           const hr = host.getBoundingClientRect()
           const y = hr.top + ((ly - lift * 0.95 * H) * hr.height) / H
-          lampRef.current.style.opacity = clamp((y - cta.getBoundingClientRect().bottom - 6) / 34).toFixed(3)
+          const under = y - cta.getBoundingClientRect().bottom
+          // telefon poziomo: makieta jest jeszcze pod krawędzią ekranu, więc sama lampa przy przyciskach nic nie znaczy
+          const seen = hr.top + hr.height * 0.35 < window.innerHeight
+          lampRef.current.style.opacity = seen ? clamp((under - 6) / 34).toFixed(3) : '0'
+          // szeroka poświata sięga wyżej niż klosz: gaśnie wcześniej
+          if (glowRef.current && !narrow) glowRef.current.style.opacity = clamp((under - 30) / 90).toFixed(3)
         }
         // telefon: panorama przycina scenę u góry — poświata gaśnie, zanim dojdzie do krawędzi (bez prostej linii cięcia)
         if (glowRef.current && narrow) glowRef.current.style.opacity = clamp((ly - lift * 0.95 * H + 8 + 0.28 * H * (1 - clamp((t - 1500) / 450))) / (0.13 * H)).toFixed(3)
@@ -384,7 +380,7 @@ export default function PaperIntro({ box, world, mode = 'open', fading = false, 
           g.uniform1f(u.gab, CREASE[i].g)
           g.uniform3f(u.wall, walls[i][0], walls[i][1], walls[i][2])
           g.uniform2f(u.px, 1 / (r.w * dpr), 1 / (r.h * dpr))
-          g.uniform1f(u.on, closing ? 1 - smooth((tc - 20) / 260) : flick(t - LIT[i]))
+          g.uniform1f(u.on, closing ? 1 - smooth((tc - 20) / 260) : glowUp(t - LIT[i]))
           // tył i boczne ścianki, potem szczyt (inna oś zgięcia i kierunek fali tektury)
           g.uniform4f(u.cr, CREASE[i].l, CREASE[i].r, 240, 0)
           g.drawArrays(g.TRIANGLES, 0, n - 6)
@@ -402,7 +398,7 @@ export default function PaperIntro({ box, world, mode = 'open', fading = false, 
         if (dead || ended) return
         const i = tx.length
         try {
-          tx.push({ c: tex(withScreens(imgs[i] as HTMLImageElement, i), true), d: tex(deps[i], false) })
+          tx.push({ c: tex(withScreens(imgs[i] as TexSource, i), true), d: tex(deps[i], false) })
         } catch {
           return fail()
         }
@@ -436,7 +432,7 @@ export default function PaperIntro({ box, world, mode = 'open', fading = false, 
         ref={lampRef}
         aria-hidden="true"
         className="absolute left-1/2 w-0 pointer-events-none will-change-transform"
-        style={{ top: '-166%', height: '175%', transformOrigin: '50% 0%', transform: 'rotate(40deg)', zIndex: 22 }}
+        style={{ top: '-166%', height: '175%', transformOrigin: '50% 0%', transform: 'rotate(40deg)', opacity: 0, zIndex: 22 }}
       >
         <span className="absolute left-[-1px] top-0 bottom-0 w-[2px]" style={{ background: 'linear-gradient(180deg, transparent 80%, #8d6a45 97%)' }} />
         <span

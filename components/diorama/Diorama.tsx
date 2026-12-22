@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { startTransition, useCallback, useEffect, useRef, useState } from 'react'
 import { AnimatePresence, motion, useAnimate, useMotionValue, useMotionValueEvent, useTransform } from 'framer-motion'
 import { usePageScrollY } from '@/hooks/usePageScroll'
 import { useReducedMotion } from '@/hooks/useSafeReducedMotion'
@@ -9,6 +9,7 @@ import type { Theme } from '@/contexts/ThemeContext'
 import { FRAME, ROOM_BOX } from './layout'
 import { KEY, ROOMS, roomSrc, roomSrcSet } from './rooms'
 import { markHash, navigateTo } from '@/components/scrollNav'
+import { loadTexture, texSize } from './texture'
 import Figure, { type FigureHandle } from './Figure'
 import Sparks from './Sparks'
 import PaperBurst from './PaperBurst'
@@ -93,7 +94,7 @@ export default function Diorama() {
   // Sam transform (CSS .hero-fit, tylko < 640 px) — przewijanie panoramy zostaje nietknięte
   const [fit, setFit] = useState(true)
   const [fitX, setFitX] = useState(5)
-  const lightCv = useRef<(HTMLCanvasElement | null)[]>([])
+  const lightCv = useRef<(HTMLDivElement | null)[]>([])
   // 2.5D "zajrzyj do środka": kursor nad pokojem → paralaksa z mapy głębi (desktop)
   const peek = useRef<DepthTarget>({ x: 0, y: 0 })
   const roomInner = useRef<(HTMLDivElement | null)[]>([])
@@ -189,17 +190,19 @@ export default function Diorama() {
   useEffect(() => {
     ;(['dev', 'ceo'] as const).forEach((key) => {
       if (mapRef.current[key]) return
-      const img = new Image()
-      img.src = `/diorama/v2/map-${key}.png`
-      img.onload = () => {
-        const c = document.createElement('canvas')
-        c.width = img.naturalWidth
-        c.height = img.naturalHeight
-        const ctx = c.getContext('2d', { willReadFrequently: true })
-        if (!ctx) return
-        ctx.drawImage(img, 0, 0)
-        mapRef.current[key] = { data: ctx.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height }
-      }
+      // dekodowanie poza głównym wątkiem: w trakcie wejścia zabierało klatkę (22 ms na wolnym telefonie)
+      loadTexture(`/diorama/v2/map-${key}.png`, false)
+        .then((img) => {
+          const c = document.createElement('canvas')
+          const [w, h] = texSize(img)
+          c.width = w
+          c.height = h
+          const ctx = c.getContext('2d', { willReadFrequently: true })
+          if (!ctx) return
+          ctx.drawImage(img, 0, 0)
+          mapRef.current[key] = { data: ctx.getImageData(0, 0, w, h).data, w, h }
+        })
+        .catch(() => {})
     })
   }, [])
 
@@ -241,7 +244,7 @@ export default function Diorama() {
     )
     Promise.race([wait, new Promise((r) => setTimeout(r, 2500))]).then(() => {
       if (cancelled) return
-      setReady(true)
+      startTransition(() => setReady(true))
       // stan z media query czytamy bezpośrednio (hook zwraca prawdę dopiero po montażu)
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         setRooms(allRooms({ up: true, lit: true, flicker: false }))
@@ -255,7 +258,7 @@ export default function Diorama() {
       if (window.scrollY > 40) {
         setFit(false)
         enter(0)
-      } else setIntro('wait')
+      } else startTransition(() => setIntro('wait'))
     })
     return () => {
       cancelled = true
@@ -266,21 +269,29 @@ export default function Diorama() {
 
   const introStart = useCallback(() => {
     // pokoje DOM wstają i zapalają się w ukryciu (gotowe na podmianę)
-    setIntro('run')
-    setRooms(allRooms({ up: true, lit: true, flicker: false }))
+    // w porcjach: canvas już gra, więc React nie może zająć całej klatki
+    startTransition(() => {
+      setIntro('run')
+      setRooms(allRooms({ up: true, lit: true, flicker: false }))
+    })
   }, [])
-  // telefon: figurka wyłania się z cienia tuż pod przyciskami hero (miękka maska), nie przelatuje za nagłówkiem
+  // układ w jednej kolumnie (telefon pionowo i poziomo, tablet): figurka wyłania się z cienia tuż pod przyciskami hero (miękka maska), nie przelatuje za nagłówkiem
+  const maskId = useRef(0)
   const maskFigure = useCallback(() => {
     const el = figLayer.current
     const cta = document.querySelector('[data-cta]')
-    if (!el || !cta || !window.matchMedia('(max-width: 639px)').matches) return
+    if (!el || !cta || window.matchMedia(MQ.lg).matches) return
     const r = el.getBoundingClientRect()
     const k = r.height / Math.max(1, el.offsetHeight)
-    const y = (cta.getBoundingClientRect().bottom + 4 - r.top) / k
+    // telefon poziomo: makieta jest pod krawędzią ekranu → figurka też jej nie wyprzedza (warstwa ma 2× wysokość wyspy)
+    const seen = r.top + r.height * 0.68 < window.innerHeight
+    const y = ((seen ? cta.getBoundingClientRect().bottom + 4 : window.innerHeight) - r.top) / k
     const g = `linear-gradient(180deg, transparent ${y.toFixed(0)}px, #000 ${(y + 34 / k).toFixed(0)}px)`
     el.style.maskImage = g
     el.style.setProperty('-webkit-mask-image', g)
-    at(620, () => {
+    const id = ++maskId.current
+    at(window.innerHeight <= 520 ? 1000 : 620, () => {
+      if (maskId.current !== id) return
       el.style.maskImage = ''
       el.style.setProperty('-webkit-mask-image', '')
     })
@@ -347,11 +358,13 @@ export default function Diorama() {
       if (pan && pan.scrollWidth > pan.clientWidth) setFitX((pan.scrollLeft / (pan.scrollWidth - pan.clientWidth)) * 100)
       if (mode === 'curtain') return
       figRef.current?.leave()
-      at(360, maskFigure)
+      at(window.innerHeight <= 520 ? 0 : 360, maskFigure)
       if (atTop()) {
         setFit(true)
-        setPaper((p) => ({ n: p.n + 1, world: k, mode: 'close', rate: 1.12 }))
-        setIntro('wait')
+        startTransition(() => {
+          setPaper((p) => ({ n: p.n + 1, world: k, mode: 'close', rate: 1.12 }))
+          setIntro('wait')
+        })
       }
       for (let i = 0; i < 5; i++)
         at(L.lightsOff + i * 70, () => setRooms((r) => r.map((s, j) => (j === i ? { ...s, lit: false, flicker: false } : s))))
@@ -373,8 +386,10 @@ export default function Diorama() {
         // to samo wejście co przy starcie strony, w szybszym tempie: pudełka, lampa, światła po kolei
         introAbort.current = false
         at(mode === 'curtain' ? 250 : 0, () => {
-          setPaper((p) => ({ n: p.n + 1, world: k, mode: 'open', rate: 1.25 }))
-          setIntro('wait')
+          startTransition(() => {
+            setPaper((p) => ({ n: p.n + 1, world: k, mode: 'open', rate: 1.25 }))
+            setIntro('wait')
+          })
         })
       } else {
         setFlash((f) => f + 1)
@@ -839,13 +854,11 @@ export default function Diorama() {
                     {reduce && <StillScreens world={k} room={i} />}
                     {/* światło lampy-kursora nad pokojem i jego animacjami (rysuje DepthRoom, tylko przy hoverze) */}
                     {finePointer && !reduce && (
-                      <canvas
+                      <div
                         ref={(el) => {
                           lightCv.current[i] = el
                         }}
                         aria-hidden="true"
-                        width={1}
-                        height={1}
                         className="absolute inset-0 w-full h-full pointer-events-none"
                       />
                     )}

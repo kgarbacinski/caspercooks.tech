@@ -126,7 +126,7 @@ export function RoomCutout({
   // lampa nad makietą: idzie przez pokój razem ze scrollem (telefon) i za kursorem (mysz); cienie mebli
   // wędrują po ścianach, jak w hero
   const lamp = useRef<DepthTarget>({ x: 0, y: -0.2, k: 0 })
-  const lampCv = useRef<HTMLCanvasElement>(null)
+  const lampCv = useRef<HTMLDivElement>(null)
   const litRef = useRef(true)
   const pass = usePageScrollProgress(ref, ['start end', 'end start'])
   const aim = () => {
@@ -202,7 +202,7 @@ export function RoomCutout({
                     artStyle={light}
                   />
                 )}
-                {!reduce && <canvas ref={lampCv} aria-hidden="true" width={1} height={1} className="absolute inset-0 w-full h-full pointer-events-none" />}
+                {!reduce && <div ref={lampCv} aria-hidden="true" className="absolute inset-0 w-full h-full pointer-events-none" />}
               </div>
             </motion.div>
           </AnimatePresence>

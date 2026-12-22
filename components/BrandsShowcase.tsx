@@ -125,7 +125,7 @@ function Shop({ brand, index, rowShown }: { brand: Brand; index: number; rowShow
     if (el.getBoundingClientRect().top < window.innerHeight) return
     setShut(true)
   }, [])
-  const own = useInView(ref, { once: true, margin: '0px 0px -20% 0px' })
+  const own = useInView(ref, { once: true, margin: '0px 0px -8% 0px' })
   const seen = rowShown === null ? own : rowShown
   useEffect(() => {
     if (!shut || !seen) return
