@@ -130,6 +130,7 @@ export default function PaperIntro({ box, world, mode = 'open', fading = false, 
   const cvRef = useRef<HTMLCanvasElement>(null)
   const lampRef = useRef<HTMLDivElement>(null)
   const glowRef = useRef<HTMLSpanElement>(null)
+  const cordRef = useRef<HTMLSpanElement>(null)
   const cb = useRef({ onStart, onMark, onDone, onFail })
   cb.current = { onStart, onMark, onDone, onFail }
 
@@ -351,6 +352,8 @@ export default function PaperIntro({ box, world, mode = 'open', fading = false, 
           // telefon poziomo: makieta jest jeszcze pod krawędzią ekranu, więc sama lampa przy przyciskach nic nie znaczy
           const seen = hr.top + hr.height * 0.35 < window.innerHeight
           lampRef.current.style.opacity = seen ? clamp((under - 6) / 34).toFixed(3) : '0'
+          // kabel (widoczne dolne 20% długości) skraca się, żeby nie przeciął przycisków
+          if (cordRef.current) cordRef.current.style.transform = `scaleY(${clamp((under - 4) / ((0.2 * LEN * hr.height) / H)).toFixed(3)})`
           // szeroka poświata sięga wyżej niż klosz: gaśnie wcześniej
           if (glowRef.current && !narrow) glowRef.current.style.opacity = clamp((under - 30) / 90).toFixed(3)
         }
@@ -434,7 +437,7 @@ export default function PaperIntro({ box, world, mode = 'open', fading = false, 
         className="absolute left-1/2 w-0 pointer-events-none will-change-transform"
         style={{ top: '-166%', height: '175%', transformOrigin: '50% 0%', transform: 'rotate(40deg)', opacity: 0, zIndex: 22 }}
       >
-        <span className="absolute left-[-1px] top-0 bottom-0 w-[2px]" style={{ background: 'linear-gradient(180deg, transparent 80%, #8d6a45 97%)' }} />
+        <span ref={cordRef} className="absolute left-[-1px] top-0 bottom-0 w-[2px] origin-bottom" style={{ background: 'linear-gradient(180deg, transparent 80%, #8d6a45 97%)' }} />
         <span
           ref={glowRef}
           className="absolute left-0 top-full w-[34vw] max-w-[340px] aspect-square -translate-x-1/2 -translate-y-[42%]"

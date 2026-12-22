@@ -619,6 +619,9 @@ body.founder-mode {
     left: 0;
     right: 0;
   }
+  .letter-fold__face--front[data-plain] * {
+    filter: none !important;
+  }
   .letter-fold__flap--top .letter-fold__face--front > form {
     top: 0;
   }

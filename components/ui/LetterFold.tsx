@@ -25,6 +25,9 @@ export default function LetterFold({ children }: { children: ReactNode }) {
     const c = src.cloneNode(true) as HTMLElement
     c.querySelectorAll('[id],[for],[name]').forEach((n) => ['id', 'for', 'name'].forEach((a) => n.removeAttribute(a)))
     c.setAttribute('inert', '')
+    // Safari (26.5): element z filtrem w obracanej kopii wycina dziurę w rogu kartki → odbitka bez filtrów
+    // (jedyny to cień pieczęci w przycisku); prawdziwy formularz pod spodem ma go cały czas
+    if (/^Apple/.test(navigator.vendor)) el.dataset.plain = ''
     el.appendChild(c)
   }
 
