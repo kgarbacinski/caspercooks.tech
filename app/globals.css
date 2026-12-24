@@ -4,15 +4,22 @@
 
 /*
  * Motyw papercraft. Akcent przełącza ThemeContext (klasa body.founder-mode):
- * developer = zielony kabli (#00ff88), founder = pomarańcz (#ff6b35).
+ * developer = ciepły fosforowo-miętowy (#38e898) na ciemnym + głęboki szmaragdowy atrament (#157347) na jasnym papierze;
+ * founder   = ciepły pomarańcz (#ff723c) na ciemnym + palona terakota (#b84218) na jasnym papierze.
  */
 :root {
-  --accent-rgb: 0 255 136;
+  --accent-rgb: 52 211 143;
+  --accent-paper-bg: #157347;
+  --accent-paper-fg: #f7efe0;
+  --accent-hl-rgb: 22 135 84;
   --ember-rgb: 232 132 58;
 }
 
 body.founder-mode {
-  --accent-rgb: 255 107 53;
+  --accent-rgb: 255 114 60;
+  --accent-paper-bg: #b84218;
+  --accent-paper-fg: #f7efe0;
+  --accent-hl-rgb: 204 82 34;
 }
 
 @layer base {
@@ -119,12 +126,12 @@ body.founder-mode {
     background: radial-gradient(circle at 35% 35%, #ff9c6b, #c2410c 55%, #6b1d05);
     box-shadow: 0 3px 4px rgba(0, 0, 0, 0.45);
   }
-  /* zakreślacz w kolorze akcentu */
+  /* zakreślacz w kolorze atramentu akcentu (czytelny i spójny z jasnym papierem) */
   .hl {
     color: inherit;
     font-weight: 600;
-    background: linear-gradient(transparent 50%, rgb(var(--accent-rgb) / 0.4) 50%, rgb(var(--accent-rgb) / 0.4) 96%, transparent 96%);
-    padding: 0 0.1em;
+    background: linear-gradient(transparent 54%, rgb(var(--accent-hl-rgb) / 0.28) 54%, rgb(var(--accent-hl-rgb) / 0.28) 95%, transparent 95%);
+    padding: 0 0.14em;
   }
 
   /* bilecik z pieczątką (statystyki) */
@@ -183,10 +190,10 @@ body.founder-mode {
     @apply text-ink;
   }
   .folder-body .text-paper-muted {
-    color: rgba(42, 26, 16, 0.78);
+    color: rgba(42, 26, 16, 0.84);
   }
   .folder-body .text-paper-dim {
-    color: rgba(42, 26, 16, 0.6);
+    color: rgba(42, 26, 16, 0.78);
   }
   .stamp-logo {
     @apply relative grid place-items-center w-16 h-16 shrink-0 rounded-full bg-cream;
@@ -254,9 +261,9 @@ body.founder-mode {
     transform: translateY(-2px);
   }
   .tape-active {
-    @apply text-night;
-    background: rgb(var(--accent-rgb));
-    box-shadow: 0 0 24px -4px rgb(var(--accent-rgb) / 0.6);
+    color: var(--accent-paper-fg);
+    background: var(--accent-paper-bg);
+    box-shadow: inset 0 1px 0 rgba(255, 245, 225, 0.28), 0 8px 20px -6px rgb(var(--accent-rgb) / 0.45);
   }
   .pegboard {
     @apply relative px-4 pt-10 pb-12 sm:px-10 sm:pt-14 sm:pb-16 border border-cocoa-500/70;
@@ -434,9 +441,9 @@ body.founder-mode {
   .card-phone__label {
     position: absolute;
     left: 50%;
-    bottom: 0.42rem;
+    bottom: 0.36rem;
     width: max-content;
-    padding: 0.26rem 0.5rem 0.24rem;
+    padding: 0.3rem 0.56rem 0.34rem;
     transform: translateX(-50%) rotate(-2.2deg);
     background: linear-gradient(180deg, #f3e7cd, #e4d1ab);
     color: #2a1a10;
@@ -485,8 +492,9 @@ body.founder-mode {
     transform: translateY(-3px) rotate(0deg) !important;
   }
   .postage-active {
-    @apply text-night;
-    background: rgb(var(--accent-rgb));
+    color: var(--accent-paper-fg);
+    background: var(--accent-paper-bg);
+    filter: drop-shadow(0 6px 8px rgba(42, 26, 16, 0.4));
   }
   /* przycisk wysyłki listu: atramentowa etykieta z woskową pieczęcią i paskiem akcentu u dołu
      (jak .paper-tag). Stany: data-state = idle | sending | sent | error. */
@@ -668,17 +676,17 @@ body.founder-mode {
 
   /* ——— uliczka marek: sklep wstaje jak książka pop-up, markiza opada na zawiasie, tabliczka się odchyla ——— */
   .shop {
-    --d: calc(var(--i, 0) * 130ms);
+    --d: calc(var(--i, 0) * 70ms);
     perspective: 1100px;
   }
   .shop__front {
     transform-origin: 50% 100%;
-    transition: transform 0.85s cubic-bezier(0.25, 1.45, 0.45, 1) var(--d), filter 0.7s ease calc(var(--d) + 0.15s);
+    transition: transform 0.62s cubic-bezier(0.25, 1.45, 0.45, 1) var(--d), filter 0.55s ease calc(var(--d) + 0.1s);
   }
   .shop__awning {
     transform-origin: 50% 24.6%;
     clip-path: polygon(14% 24.4%, 86.2% 24.4%, 89% 37%, 89% 45.6%, 11.2% 45.6%, 11.2% 37%);
-    transition: transform 0.75s cubic-bezier(0.3, 1.7, 0.5, 1) calc(var(--d) + 0.5s);
+    transition: transform 0.52s cubic-bezier(0.3, 1.7, 0.5, 1) calc(var(--d) + 0.24s);
   }
   .shop__wall {
     clip-path: polygon(14.4% 24.8%, 85.8% 24.8%, 88.6% 37%, 88.8% 45.2%, 11.4% 45.2%, 11.4% 37%);
@@ -687,7 +695,7 @@ body.founder-mode {
   }
   .shop__plaque {
     transform-origin: 50% 0;
-    transition: transform 0.7s cubic-bezier(0.3, 1.35, 0.5, 1) calc(var(--d) + 0.32s);
+    transition: transform 0.52s cubic-bezier(0.3, 1.35, 0.5, 1) calc(var(--d) + 0.16s);
   }
   .shop[data-shut] .shop__front {
     transform: rotateX(84deg);
@@ -751,12 +759,66 @@ body.founder-mode {
   }
 
   .btn-accent {
-    @apply inline-flex items-center gap-2 px-5 py-3 font-mono text-sm text-night bg-accent transition-transform duration-200 hover:-translate-y-0.5;
-    box-shadow: 0 0 0 1px rgb(var(--accent-rgb) / 0.6), 0 10px 30px -10px rgb(var(--accent-rgb) / 0.7);
+    @apply inline-flex items-center justify-center gap-2 px-5 py-3 font-mono text-sm font-medium text-night bg-accent transition-all duration-200 hover:-translate-y-0.5 active:translate-y-0;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 0 0 1px rgb(var(--accent-rgb) / 0.48), 0 10px 22px -12px rgb(var(--accent-rgb) / 0.36);
   }
 
   .btn-ghost {
-    @apply inline-flex items-center gap-2 px-5 py-3 font-mono text-sm text-paper border border-cocoa-500 hover:border-accent hover:text-accent transition-colors;
+    @apply inline-flex items-center justify-center gap-2 px-5 py-3 font-mono text-sm text-paper border border-cocoa-500/80 bg-cocoa-900/40 hover:border-accent/80 hover:text-accent hover:bg-cocoa-800/70 transition-all duration-200;
+  }
+
+  /* taktylna karta statystyki w Hero (wycinany kartonik z ciepłym obrzeżem i diodą) */
+  .hero-stat {
+    @apply relative bg-cocoa-800/95 border border-cocoa-500/70 transition-transform duration-300;
+    box-shadow: inset 0 1px 0 rgba(232, 132, 58, 0.4), 0 16px 32px -18px rgba(0, 0, 0, 0.9);
+    background-image: linear-gradient(165deg, rgb(255 240 220 / 0.06), transparent 48%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85 0.07' numOctaves='3' seed='13'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 0.92 0 0 0 0 0.8 0 0 0 0.055 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .hero-stat::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 6px;
+    bottom: 6px;
+    width: 2.5px;
+    background: rgb(var(--accent-rgb) / 0.85);
+    box-shadow: 0 0 10px rgb(var(--accent-rgb) / 0.45);
+  }
+  .hero-stat:hover {
+    transform: translateY(-2px) rotate(0deg) !important;
+  }
+
+  /* paragon termiczny (Cmd+K Workshop Receipt) z ząbkowanym dołem */
+  .receipt-paper {
+    position: relative;
+    background-color: #f4ebd9;
+    color: #2a1a10;
+    background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.5), transparent 18%),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9 0.08' numOctaves='2' seed='17'/%3E%3CfeColorMatrix values='0 0 0 0 0.4 0 0 0 0 0.25 0 0 0 0 0.12 0 0 0 0.12 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+    box-shadow: 0 36px 80px -20px rgba(0, 0, 0, 0.92), 0 0 0 1px rgba(90, 62, 40, 0.3);
+  }
+  .receipt-paper::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -10px;
+    height: 11px;
+    background: linear-gradient(-45deg, transparent 50%, #f4ebd9 50%) 0 0 / 12px 11px repeat-x,
+      linear-gradient(45deg, transparent 50%, #f4ebd9 50%) 0 0 / 12px 11px repeat-x;
+  }
+
+  /* pas lotniczy pocztówki (Papercraft Footer) */
+  .airmail-border {
+    height: 6px;
+    background: repeating-linear-gradient(
+      -45deg,
+      #b8461a 0 14px,
+      #efe2c7 14px 22px,
+      #2c5b8c 22px 36px,
+      #efe2c7 36px 44px
+    );
+    opacity: 0.72;
   }
 
   /* grzbiet gór jako górna krawędź sekcji (motyw ścian z dioramy) */

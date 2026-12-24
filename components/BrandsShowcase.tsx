@@ -9,6 +9,7 @@ import { FaGraduationCap, FaMobileAlt, FaBullseye, FaRobot } from 'react-icons/f
 import type { IconType } from 'react-icons'
 import type { DeepLink } from '@/components/scrollNav'
 import RowDots from '@/components/ui/RowDots'
+import { playPaperRustle, playRelayClick } from '@/components/sound/paperFoley'
 
 /**
  * Marki = papierowa uliczka ze sklepami. Pokój przy nagłówku to zawsze "coderiv" (studio aplikacji
@@ -28,6 +29,7 @@ interface Brand {
   stats: { label: string; value: string }[]
   icon: IconType
   logo?: string
+  facade: string
   color: string
 }
 
@@ -45,7 +47,8 @@ const brands: Brand[] = [
     ],
     icon: FaGraduationCap,
     logo: '/logos/devs-mentoring.png',
-    color: '#3f7fd6',
+    facade: '/sections/facade-mentoring',
+    color: '#4d8ce8',
   },
   {
     name: 'coderiv',
@@ -60,7 +63,8 @@ const brands: Brand[] = [
     ],
     icon: FaMobileAlt,
     logo: '/logos/coderiv.png',
-    color: '#9b5bd6',
+    facade: '/sections/facade-coderiv',
+    color: '#a366e0',
   },
   {
     name: 'devs-hunting',
@@ -75,7 +79,8 @@ const brands: Brand[] = [
     ],
     icon: FaBullseye,
     logo: '/logos/devs-hunting.svg',
-    color: '#e0672d',
+    facade: '/sections/facade-hunting',
+    color: '#e56f36',
   },
   {
     name: 'Efektywniejsi',
@@ -90,7 +95,8 @@ const brands: Brand[] = [
     ],
     icon: FaRobot,
     logo: '/logos/efektywniejsi.svg',
-    color: '#1fae7a',
+    facade: '/sections/facade-efektywniejsi',
+    color: '#2bc48a',
   },
 ]
 
@@ -125,13 +131,13 @@ function Shop({ brand, index, rowShown }: { brand: Brand; index: number; rowShow
     if (el.getBoundingClientRect().top < window.innerHeight) return
     setShut(true)
   }, [])
-  const own = useInView(ref, { once: true, margin: '0px 0px -8% 0px' })
+  const own = useInView(ref, { once: true, margin: '80px 0px 80px 0px' })
   const seen = rowShown === null ? own : rowShown
   useEffect(() => {
     if (!shut || !seen) return
     setShut(false)
-    const on = window.setTimeout(() => setHello(true), 950 + index * 210)
-    const off = window.setTimeout(() => setHello(false), 3000 + index * 210)
+    const on = window.setTimeout(() => setHello(true), 680 + index * 140)
+    const off = window.setTimeout(() => setHello(false), 2600 + index * 140)
     timers.current.push(on, off)
   }, [shut, seen, index])
   const timers = useRef<number[]>([])
@@ -164,24 +170,25 @@ function Shop({ brand, index, rowShown }: { brand: Brand; index: number; rowShow
       data-shut={(shut && !reduce) || undefined}
       className="shop group relative flex flex-col snap-center [scroll-snap-stop:always] shrink-0 w-[78vw] sm:w-auto"
       style={{ ['--i' as string]: index }}
-      onMouseEnter={() => setLit(true)}
+      onMouseEnter={() => {
+        setLit(true)
+        playRelayClick(0.95 + index * 0.06)
+      }}
       onMouseLeave={() => setLit(false)}
       onFocus={() => setLit(true)}
       onBlur={() => setLit(false)}
     >
-      {/* fasada */}
+      {/* autorska fasada papercraft (każda marka ma własną markizę, wnętrze witryny i detale) */}
       {/* container query: napisy na szyldzie i w witrynie skalują się z szerokością fasady (a nie ekranu) */}
       <div className="shop__front">
       <div className={`relative transition-transform duration-500 ${over ? '-translate-y-2' : ''}`} style={{ aspectRatio: '720 / 795', containerType: 'inline-size' }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/sections/facade.webp" srcSet="/sections/facade.webp 720w, /sections/facade-lg.webp 1440w" sizes={FACADE_SIZES} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full drop-shadow-[0_24px_24px_rgba(0,0,0,0.7)]" loading="lazy" />
-        {/* markiza w kolorze marki (tryb "hue": krem zostaje kremowy, pasy zmieniają barwę) */}
-        {/* osobny arkusz z tej samej grafiki na zawiasie; pod nim goła ściana (widać ją tylko, gdy markiza się rozwija) */}
+        <img src={`${brand.facade}.webp`} srcSet={`${brand.facade}.webp 720w, ${brand.facade}-lg.webp 1440w`} sizes={FACADE_SIZES} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full drop-shadow-[0_24px_24px_rgba(0,0,0,0.7)]" loading="lazy" />
+        {/* markiza na zawiasie — bez brudnego mix-blend-hue, naturalnie barwiony papier z grafiki marki */}
         <div aria-hidden="true" className="shop__wall absolute inset-0" />
         <div aria-hidden="true" className="shop__awning absolute inset-0">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/sections/facade.webp" srcSet="/sections/facade.webp 720w, /sections/facade-lg.webp 1440w" sizes={FACADE_SIZES} alt="" className="absolute inset-0 w-full h-full" loading="lazy" />
-          <div className="absolute mix-blend-hue opacity-90" style={{ left: '11%', top: '24%', width: '78%', height: '21.6%', background: brand.color }} />
+          <img src={`${brand.facade}.webp`} srcSet={`${brand.facade}.webp 720w, ${brand.facade}-lg.webp 1440w`} sizes={FACADE_SIZES} alt="" className="absolute inset-0 w-full h-full" loading="lazy" />
         </div>
         {/* latarnie — zapalają się przy hoverze */}
         {[8.6, 91.4].map((x) => (
@@ -192,43 +199,60 @@ function Shop({ brand, index, rowShown }: { brand: Brand; index: number; rowShow
             style={{
               left: `${x}%`,
               top: '29%',
-              background: 'radial-gradient(circle, rgba(255,190,110,0.55), rgba(255,140,60,0.18) 40%, transparent 70%)',
-              opacity: lit ? 1 : 0.35,
+              background: 'radial-gradient(circle, rgba(255,190,110,0.6), rgba(255,140,60,0.2) 40%, transparent 70%)',
+              opacity: lit ? 1 : 0.42,
             }}
           />
         ))}
-        {/* szyld z logo */}
-        <div className="absolute flex items-center justify-center gap-3 px-3" style={{ left: '8%', top: '4.6%', width: '84%', height: '17%' }}>
-          {brand.logo ? (
+        {/* szyld ze spójnym emblematem (ikony zamiast duplikujących się nazw i ciemnych naklejek) */}
+        <div className="absolute flex items-center justify-center gap-2.5 px-3" style={{ left: '8%', top: '4.6%', width: '84%', height: '17%' }}>
+          {brand.logo && (brand.slug === 'devs-mentoring' || brand.slug === 'coderiv') ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
               src={brand.logo}
               alt={`${brand.name} logo`}
-              className={`h-[58%] w-auto max-w-[32%] shrink-0 object-contain ${darkLogo ? 'rounded-md bg-cocoa-900 p-1' : 'mix-blend-multiply'}`}
+              className="h-[58%] w-auto max-w-[30%] shrink-0 object-contain mix-blend-multiply"
             />
           ) : (
-            <brand.icon className="h-1/2 w-auto text-ink/70" />
+            <span
+              aria-hidden="true"
+              className="h-[56%] aspect-square shrink-0 rounded-full grid place-items-center border-[1.5px] border-ink/75 text-ink"
+              style={{ background: `${brand.color}22` }}
+            >
+              <brand.icon className="w-[54%] h-[54%]" />
+            </span>
           )}
-          <span className="font-display text-[clamp(0.875rem,6cqw,1.25rem)] leading-none text-ink whitespace-nowrap">{brand.name}</span>
+          <span className="font-display text-[clamp(0.875rem,5.8cqw,1.2rem)] leading-none text-ink whitespace-nowrap">{brand.name}</span>
         </div>
-        {/* witryna z neonem */}
+        {/* witryna z neonem zawieszonym na tle miniaturowego wnętrza */}
         <div
-          className="absolute flex items-center justify-center p-[2.5%] text-center overflow-hidden"
+          className="absolute flex items-center justify-center p-[4%] pb-[10%] text-center overflow-hidden"
           style={{ left: '15.6%', top: '48.2%', width: '45%', height: '31.4%' }}
         >
           <span
-            className="font-mono text-[clamp(0.75rem,4.3cqw,0.875rem)] leading-snug uppercase tracking-[0.02em] transition-all duration-500"
+            aria-hidden="true"
+            className="absolute inset-0 transition-opacity duration-500"
             style={{
-              color: lit ? '#fff4e0' : 'rgba(241,228,207,0.45)',
-              textShadow: lit ? `0 0 6px ${brand.color}, 0 0 16px ${brand.color}, 0 0 30px ${brand.color}` : 'none',
+              background: `radial-gradient(ellipse at 50% 45%, ${brand.color}48, rgba(16,10,6,0.35) 55%, transparent 80%)`,
+              opacity: lit ? 1 : 0.25,
+            }}
+          />
+          <span
+            className="relative z-10 font-mono text-[clamp(0.68rem,4cqw,0.82rem)] leading-snug uppercase tracking-[0.04em] transition-all duration-500"
+            style={{
+              color: lit ? '#fff8eb' : 'rgba(241,228,207,0.72)',
+              textShadow: lit
+                ? `0 0 6px ${brand.color}, 0 0 18px ${brand.color}, 0 1px 4px rgba(0,0,0,0.9)`
+                : '0 1px 4px rgba(0,0,0,0.85)',
             }}
           >
             {brand.tagline}
           </span>
+          {/* delikatny odblask szyby witryny */}
           <span
             aria-hidden="true"
-            className="absolute inset-0 transition-opacity duration-500"
-            style={{ background: `radial-gradient(ellipse at 50% 60%, ${brand.color}40, transparent 70%)`, opacity: lit ? 1 : 0 }}
+            className="absolute inset-0 pointer-events-none opacity-25"
+            style={{ background: 'linear-gradient(125deg, rgba(255,244,225,0.22) 0%, transparent 32%, transparent 74%, rgba(255,230,190,0.08) 100%)' }}
           />
         </div>
       </div>
@@ -276,9 +300,9 @@ export default function BrandsShowcase() {
   }, [])
   const rowInView = useInView(rowRef, { once: true, margin: '-60px 0px' })
   return (
-    <section id="brands" className="relative py-16 sm:py-24 scroll-mt-20 overflow-hidden">
+    <section id="brands" className="relative py-16 sm:py-24 scroll-mt-24 overflow-hidden">
       <div className="max-w-6xl mx-auto px-4 sm:px-8">
-        <div className={`${ROOM_ROW} mb-14 sm:mb-16`}>
+        <div className={`${ROOM_ROW} mb-10 sm:mb-16`}>
           <SectionHeader
             index={theme === 'developer' ? '04' : '03'}
             eyebrow="/brands"
@@ -291,7 +315,8 @@ export default function BrandsShowcase() {
               </>
             }
           />
-          <RoomCutout world="ceo" room={2} className={ROOM_CLS} />
+          {/* na mobile ukrywamy dekoracyjny pokój coderiv nad kartą 01/04 devs-mentoring, żeby nie wprowadzał w błąd */}
+          <RoomCutout world="ceo" room={2} className={`hidden md:block ${ROOM_CLS}`} />
         </div>
       </div>
 
@@ -337,7 +362,7 @@ export default function BrandsShowcase() {
             <p className="text-ink/70 text-base sm:text-lg mb-8 max-w-2xl mx-auto">
               I&apos;m always open to discussing new projects, partnerships, or opportunities to create value for the developer community.
             </p>
-            <a href="#contact" className="btn-accent">
+            <a href="#contact" onClick={() => playPaperRustle(0.6, 1.05)} className="btn-accent">
               Let&apos;s Talk <span aria-hidden="true">→</span>
             </a>
           </div>

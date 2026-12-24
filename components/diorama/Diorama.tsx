@@ -20,6 +20,7 @@ import Cables from './Cables'
 import EffectBoundary from '@/components/ui/EffectBoundary'
 import { MQ } from '@/hooks/media'
 import { hold as holdAmbient } from './ambientClock'
+import { playPaperRustle, playPowerSurge, playRelayClick, playWaxStamp } from '@/components/sound/paperFoley'
 
 /**
  * Lewitująca diorama v2 — złożona z warstw zamiast jednego obrazka:
@@ -36,7 +37,7 @@ import { hold as holdAmbient } from './ambientClock'
  */
 
 const ASPECT = `${FRAME.w} / ${FRAME.h}`
-const ACCENT: Record<Theme, string> = { developer: '0,255,136', founder: '255,107,53' }
+const ACCENT: Record<Theme, string> = { developer: '56,232,152', founder: '255,114,60' }
 const FOLDED = 86 // kąt złożonego pokoju (leży płasko do tyłu)
 const OFF = 0.45 // jasność pokoju ze zgaszonym światłem (półmrok, nie czerń)
 
@@ -83,6 +84,7 @@ export default function Diorama() {
   const [flash, setFlash] = useState(0)
   const [surge, setSurge] = useState(0) // mocny impuls prądu w kablach
   const [ring, setRing] = useState(0) // fala od pieczęci po kliknięciu
+  const [engaged, setEngaged] = useState(false) // chowa dyskretną podpowiedź pod wyspą po pierwszej interakcji
   const panRef = useRef<HTMLDivElement>(null)
   // wejście strony: off → wait (pudełka w canvasie jeszcze się ładują) → run (canvas gra, pokoje DOM ukryte)
   // → swap (pokoje DOM już pod canvasem) → off
@@ -361,8 +363,9 @@ export default function Diorama() {
       at(window.innerHeight <= 520 ? 0 : 360, maskFigure)
       if (atTop()) {
         setFit(true)
+        playPaperRustle(0.8, 0.88)
         startTransition(() => {
-          setPaper((p) => ({ n: p.n + 1, world: k, mode: 'close', rate: 1.12 }))
+          setPaper((p) => ({ n: p.n + 1, world: k, mode: 'close', rate: 1.75 }))
           setIntro('wait')
         })
       }
@@ -382,18 +385,20 @@ export default function Diorama() {
     if (phase === 'entering') {
       // papierowe ścinki wystrzeliwują z wyspy, gdy wyskakuje nowy świat
       setBurst((b) => b + 1)
+      window.dispatchEvent(new CustomEvent('island:surge'))
       if (atTop()) {
         // to samo wejście co przy starcie strony, w szybszym tempie: pudełka, lampa, światła po kolei
         introAbort.current = false
-        at(mode === 'curtain' ? 250 : 0, () => {
+        at(mode === 'curtain' ? 160 : 0, () => {
+          playPaperRustle(0.9, 1.08)
           startTransition(() => {
-            setPaper((p) => ({ n: p.n + 1, world: k, mode: 'open', rate: 1.25 }))
+            setPaper((p) => ({ n: p.n + 1, world: k, mode: 'open', rate: 1.75 }))
             setIntro('wait')
           })
         })
       } else {
         setFlash((f) => f + 1)
-        enter(mode === 'curtain' ? 150 : 0)
+        enter(mode === 'curtain' ? 120 : 0)
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -608,6 +613,8 @@ export default function Diorama() {
         pd.val = undefined
         pd.n = 0
         setHover(i)
+        setEngaged(true)
+        playRelayClick(0.85 + i * 0.06)
       }
     }
     if (i !== null && boxRef.current) {
@@ -628,6 +635,8 @@ export default function Diorama() {
     if (i === null) return
     // klik w trakcie wejścia: animacja kończy się od razu, a strona jedzie do sekcji
     introAbort.current = true
+    setEngaged(true)
+    playPaperRustle(0.6, 1.05)
     navigateTo(info[i].href)
     markHash(info[i].href)
   }
@@ -946,12 +955,16 @@ export default function Diorama() {
               onMouseEnter={() => {
                 setHover(null)
                 setFigHover(true)
+                setEngaged(true)
+                playRelayClick(1.2)
                 figRef.current?.hop()
               }}
               onMouseLeave={() => setFigHover(false)}
               onClick={(e) => {
                 e.stopPropagation()
                 setFigHover(false)
+                setEngaged(true)
+                playWaxStamp()
                 toggleTheme()
               }}
             />
@@ -967,6 +980,10 @@ export default function Diorama() {
               onClick={(e) => {
                 e.stopPropagation()
                 if (!rooms.every((r) => r.lit)) return
+                setEngaged(true)
+                playWaxStamp()
+                playPowerSurge()
+                window.dispatchEvent(new CustomEvent('island:surge'))
                 setSurge((v) => v + 1)
                 setRing((v) => v + 1)
                 // fala idzie od środka wyspy: środkowy pokój, potem sąsiednie, na końcu skrajne
@@ -1058,6 +1075,26 @@ export default function Diorama() {
           <span className="grid place-items-center w-7 h-7 rounded-full bg-cream text-ink text-sm shadow-lg animate-nudge-3">→</span>
         </div>
       )}
+      {/* dyskretna legenda interaktywności pod wyspą (desktop): znika po pierwszej interakcji lub scrollu */}
+      <motion.div
+        aria-hidden="true"
+        style={{ opacity: dive ? baseFade : 1 }}
+        className="hidden lg:flex justify-center mt-2 pointer-events-none"
+      >
+        <div
+          className="inline-flex items-center gap-3 px-3.5 py-1.5 border border-cocoa-500/45 bg-cocoa-900/75 font-mono text-[11px] tracking-[0.06em] text-paper-dim transition-opacity duration-500"
+          style={{ opacity: interactive && !engaged ? 0.92 : 0 }}
+        >
+          <span className="inline-flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-accent/80" />
+            hover rooms to peek 2.5D
+          </span>
+          <span className="text-cocoa-500">·</span>
+          <span>click Casper to switch</span>
+          <span className="text-cocoa-500">·</span>
+          <span>tap KG seal</span>
+        </div>
+      </motion.div>
     </figure>
   )
 }

@@ -45,7 +45,7 @@ export default function TikTokSection() {
   ]
 
   return (
-    <section id="studio" className="relative pt-12 sm:pt-16 pb-12 sm:pb-16 scroll-mt-20 overflow-hidden">
+    <section id="studio" className="relative pt-12 sm:pt-16 pb-12 sm:pb-16 scroll-mt-24 overflow-hidden">
       <div className="max-w-6xl mx-auto px-4 sm:px-8">
         <div className="flex items-end justify-between gap-8 mb-14 sm:mb-16">
           <SectionHeader index={theme === 'developer' ? '05' : '04'} eyebrow={"tiktok --\u2060lang=pl --\u2060content=dev"} /* word joiner: flaga nie łamie się po „--” na wąskim telefonie */ title="Programming content in Polish" />
@@ -78,7 +78,7 @@ export default function TikTokSection() {
                 <div className="card-phone w-[5.75rem] sm:w-[7rem] aspect-[9/17]">
                   {/* ekran telefonu to ilustracja (nazwę linku daje aria-label): drobne napisy UI są częścią grafiki */}
                   <div aria-hidden="true" className="card-phone__print">
-                    <Image src="/tiktok-thumbnail.png" alt="TikTok content preview" fill sizes="(min-width: 640px) 12rem, 10rem" className="object-cover" />
+                    <Image src="/tiktok-studio-cover.webp" alt="TikTok papercraft studio preview" fill sizes="(min-width: 640px) 12rem, 10rem" className="object-cover" />
                     <span className="card-phone__ink" />
                     {/* nagrywanie */}
                     <div className="absolute top-1.5 left-1.5 right-1.5 flex items-center justify-between font-mono text-[0.44rem] sm:text-[0.5rem] text-ink">
@@ -130,7 +130,7 @@ export default function TikTokSection() {
             {/* rodzaje treści jak klapsy filmowe */}
             <ul className="grid grid-cols-2 gap-3 mb-8">
               {contentTypes.map((item, i) => (
-                <li key={item.text} className="clapper" style={{ rotate: `${[-1, 0.8, 0.6, -0.8][i]}deg` }}>
+                <li key={item.text} className="clapper transition-transform duration-300 hover:-translate-y-1 hover:!rotate-0" style={{ rotate: `${[-1, 0.8, 0.6, -0.8][i]}deg` }}>
                   <item.icon className="w-4 h-4 shrink-0 text-ember" />
                   <span className="text-sm text-paper">{item.text}</span>
                 </li>

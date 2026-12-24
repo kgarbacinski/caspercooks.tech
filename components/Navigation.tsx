@@ -2,7 +2,9 @@
 
 import { motion, AnimatePresence } from 'framer-motion'
 import { useTheme } from '@/contexts/ThemeContext'
+import { useSound } from '@/contexts/SoundContext'
 import { useState, useEffect, useRef } from 'react'
+import { playRelayClick } from '@/components/sound/paperFoley'
 
 const navLinks = [
   { href: '#about', label: 'about' },
@@ -41,6 +43,7 @@ function Brand({ theme }: { theme: 'developer' | 'founder' }) {
 
 export default function Navigation() {
   const { theme, toggleTheme } = useTheme()
+  const { soundOn, toggleSound } = useSound()
   const [activeSection, setActiveSection] = useState('')
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -101,9 +104,8 @@ export default function Navigation() {
   return (
     <nav
       className={`fixed top-0 inset-x-0 z-50 transition-colors duration-300 ${
-        // rozmycie tła tylko na desktopie: na telefonie tło i tak jest w 95% kryjące, a backdrop-filter
-        // na przypiętym pasku przelicza się w każdej klatce przewijania dotykiem
-        scrolled ? 'bg-night/95 lg:backdrop-blur-md border-b border-cocoa-500/40' : 'bg-transparent'
+        // pełne krycie na mobile po scrollu (zero prześwitywania tekstu pod paskiem), na desktopie 95% + blur
+        scrolled ? 'bg-night lg:bg-night/95 lg:backdrop-blur-md border-b border-cocoa-500/50 shadow-[0_8px_24px_-12px_rgba(0,0,0,0.95)]' : 'bg-transparent'
       }`}
     >
       {/* na górze strony: miękki cień pod linkami, żeby lampa i figurka z hero przechodziły POD menu, a nie przez napisy */}
@@ -133,10 +135,53 @@ export default function Navigation() {
           ))}
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          {/* szybki paragon / Command Palette (⌘K) */}
+          <button
+            type="button"
+            onClick={() => {
+              playRelayClick(1.1)
+              window.dispatchEvent(new CustomEvent('receipt:open'))
+            }}
+            className="hidden lg:inline-flex items-center gap-1.5 h-10 px-2.5 border border-cocoa-500/80 hover:border-accent/60 bg-cocoa-800/80 font-mono text-xs text-paper-muted hover:text-accent transition-colors"
+            title="Workshop brief receipt (⌘K)"
+            aria-label="Open workshop brief receipt"
+          >
+            <span>⌘K</span>
+          </button>
+
+          {/* przełącznik proceduralnego dźwięku papieru (domyślnie wyłączony; na małym telefonie przeniesiony do menu, żeby nie nachodził na logo) */}
+          <button
+            type="button"
+            onClick={toggleSound}
+            aria-pressed={soundOn}
+            title={soundOn ? 'Paper foley sound: ON' : 'Enable paper foley sound'}
+            aria-label={soundOn ? 'Mute paper foley sound' : 'Enable paper foley sound'}
+            className={`hidden sm:grid w-10 h-11 lg:h-10 place-items-center border transition-colors ${
+              soundOn
+                ? 'border-accent/70 bg-accent/10 text-accent'
+                : 'border-cocoa-500/80 bg-cocoa-800/80 text-paper-muted hover:border-accent/60 hover:text-paper'
+            }`}
+          >
+            <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M11 5L6 9H2v6h4l5 4V5z" />
+              {soundOn ? (
+                <>
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                </>
+              ) : (
+                <path d="M22 9l-6 6M16 9l6 6" />
+              )}
+            </svg>
+          </button>
+
           {/* przełącznik trybu: DEV / CEO */}
           <button
-            onClick={toggleTheme}
+            onClick={() => {
+              playRelayClick(1.05)
+              toggleTheme()
+            }}
             // nazwa dostępna = widoczny tekst (DEV CEO) + opis w sr-only — wymóg WCAG "label in name"
             type="button"
             className="relative flex items-center w-[6.5rem] h-11 lg:h-10 p-1 border border-cocoa-500 hover:border-accent/60 bg-cocoa-800 font-mono text-xs transition-colors"
@@ -192,13 +237,34 @@ export default function Navigation() {
                   key={link.label}
                   href={link.href}
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className={`block py-3 font-mono text-lg border-b last:border-b-0 border-cocoa-500/30 ${
+                  className={`block py-3 font-mono text-lg border-b border-cocoa-500/30 ${
                     activeSection === link.label ? 'text-accent' : 'text-paper'
                   }`}
                 >
                   {link.label}
                 </a>
               ))}
+              <div className="flex items-center gap-2 py-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false)
+                    window.dispatchEvent(new CustomEvent('receipt:open'))
+                  }}
+                  className="flex-1 py-2.5 px-3 border border-cocoa-500/70 bg-cocoa-800 font-mono text-xs uppercase tracking-[0.12em] text-paper hover:border-accent"
+                >
+                  ⌘K Quick Brief
+                </button>
+                <button
+                  type="button"
+                  onClick={toggleSound}
+                  className={`py-2.5 px-3 border font-mono text-xs uppercase tracking-[0.12em] ${
+                    soundOn ? 'border-accent text-accent bg-accent/10' : 'border-cocoa-500/70 bg-cocoa-800 text-paper-muted'
+                  }`}
+                >
+                  Sound: {soundOn ? 'ON' : 'OFF'}
+                </button>
+              </div>
             </div>
           </motion.div>
         )}

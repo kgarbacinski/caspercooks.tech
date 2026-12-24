@@ -1,13 +1,16 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { AnimatePresence, motion, useTransform } from 'framer-motion'
 import { usePageScrollY } from '@/hooks/usePageScroll'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useReducedMotion } from '@/hooks/useSafeReducedMotion'
 import Diorama from './diorama/Diorama'
+import AtmosphereCanvas from './diorama/AtmosphereCanvas'
 import EffectBoundary from './ui/EffectBoundary'
 import { KEY } from './diorama/rooms'
 import { FRAME } from './diorama/layout'
+import { playRelayClick } from './sound/paperFoley'
 
 /** Zapas na wypadek błędu dioramy: ta sama wyspa jako jeden statyczny obraz (bez animacji). */
 function StaticIsland() {
@@ -150,7 +153,12 @@ function CopyPart({ part, className = '' }: { part: Part; className?: string }) 
             {part === 'stats' && (
               <div className="grid grid-cols-3 [@media(max-width:399px)]:grid-cols-1 gap-2 sm:gap-3 lg:gap-2 xl:gap-3 lg:mb-7 max-w-md">
                 {c.stats.map((s, i) => (
-                  <motion.div key={i} variants={pop} className="paper-card px-4 [@media(min-width:400px)_and_(max-width:639px)]:px-2.5 sm:px-4 lg:px-2.5 xl:px-4 py-3 [@media(max-width:399px)]:py-2.5 font-mono">
+                  <motion.div
+                    key={i}
+                    variants={pop}
+                    className="hero-stat pl-3 pr-2.5 [@media(min-width:400px)_and_(max-width:639px)]:px-2.5 sm:pl-3.5 sm:pr-3 lg:pl-2.5 lg:pr-2 xl:pl-3.5 xl:pr-3 py-3 [@media(max-width:399px)]:py-2.5 font-mono"
+                    style={{ rotate: `${[-1.2, 0.9, -0.7][i]}deg` }}
+                  >
                     {/* sama karta zostaje, podmienia się tylko napis */}
                     <div className="grid">
                     <AnimatePresence initial={false}>
@@ -161,8 +169,8 @@ function CopyPart({ part, className = '' }: { part: Part; className?: string }) 
                         animate={{ opacity: 1, y: 0, transition: { duration: 0.35, delay: 0.04 * i } }}
                         exit={{ opacity: 0, transition: { duration: 0 } }}
                       >
-                                                <div className="text-accent text-xs xl:text-[0.8125rem] whitespace-nowrap">{s.value}</div>
-                        <div className="text-paper-dim text-xs whitespace-nowrap">{s.label}</div>
+                        <div className="text-accent text-xs xl:text-[0.8125rem] whitespace-nowrap">{s.value}</div>
+                        <div className="text-paper-muted text-xs whitespace-nowrap mt-0.5 [@media(max-width:399px)]:mt-0">{s.label}</div>
                       </motion.div>
                     </AnimatePresence>
                     </div>
@@ -172,11 +180,11 @@ function CopyPart({ part, className = '' }: { part: Part; className?: string }) 
             )}
 
             {part === 'cta' && (
-              <motion.div variants={fade} className="flex flex-wrap items-center gap-3 sm:gap-4 lg:gap-3 xl:gap-4">
-                <a href="#projects" className="btn-accent">
+              <motion.div variants={fade} className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-3 sm:gap-4 lg:gap-3 xl:gap-4">
+                <a href="#projects" onClick={() => playRelayClick(1)} className="btn-accent whitespace-nowrap">
                   See the work <span aria-hidden="true">↓</span>
                 </a>
-                <a href="#contact" className="btn-ghost">
+                <a href="#contact" onClick={() => playRelayClick(0.92)} className="btn-ghost whitespace-nowrap">
                   Let&apos;s talk <span aria-hidden="true">↗</span>
                 </a>
               </motion.div>
@@ -189,10 +197,32 @@ function CopyPart({ part, className = '' }: { part: Part; className?: string }) 
 }
 
 export default function HeroSection() {
+  const { theme, phase } = useTheme()
+  const reduce = !!useReducedMotion()
   const scrollY = usePageScrollY()
   const uiFade = useTransform(scrollY, [0, 150], [1, 0])
   // sygnał scrolla znika od razu (inaczej nachodzi na nagłówek About wjeżdżający od dołu)
   const cueFade = useTransform(scrollY, [0, 60], [1, 0])
+  const [surge, setSurge] = useState(0)
+  const [atmoReady, setAtmoReady] = useState(false)
+  const [atmoPaused, setAtmoPaused] = useState(false)
+
+  useEffect(() => {
+    const onSurge = () => setSurge((s) => s + 1)
+    const onScroll = () => setAtmoPaused(window.scrollY > window.innerHeight * 1.1)
+    // Uruchamiamy shader tła dopiero po pierwszym rozłożeniu PaperIntro, żeby nie odbierał klatek WebGL na starcie
+    const t = window.setTimeout(() => setAtmoReady(true), 2900)
+    window.addEventListener('island:surge', onSurge)
+    window.addEventListener('scroll', onScroll, { passive: true })
+    onScroll()
+    return () => {
+      window.clearTimeout(t)
+      window.removeEventListener('island:surge', onSurge)
+      window.removeEventListener('scroll', onScroll)
+    }
+  }, [])
+
+  const accentRgb: [number, number, number] = theme === 'developer' ? [56, 232, 152] : [255, 114, 60]
 
   return (
     // desktop (z ruchem): sekcja wyższa od ekranu, a jej zawartość przypięta (sticky) — kamera
@@ -200,11 +230,19 @@ export default function HeroSection() {
     // Sekcja About nachodzi na ostatni ekran tej sekcji (-mt-[100vh]) i przejmuje ujęcie.
     <section data-hero className="relative z-10 motion-safe:lg:h-[200vh]">
       <div className="relative min-h-[100svh] lg:min-h-0 lg:h-screen motion-safe:lg:sticky lg:top-0 flex items-start md:items-center lg:items-start lg:pt-[max(6rem,calc((100vh-38.75rem)/2))] overflow-x-clip pt-20 sm:pt-24 pb-12 lg:pb-20">
+      {/* atmosferyczny shader WebGL: pyłki papieru w 3 warstwach głębi + ciepła poświata warsztatu */}
+      <motion.div aria-hidden="true" className="absolute inset-0 pointer-events-none" style={{ opacity: uiFade }}>
+        {atmoReady && (
+          <EffectBoundary name="atmosphere" fallback={null}>
+            <AtmosphereCanvas accentRgb={accentRgb} surge={surge} paused={atmoPaused || phase !== 'idle'} reduce={reduce} />
+          </EffectBoundary>
+        )}
+      </motion.div>
       {/* daleki grzbiet gór na horyzoncie (motyw ścian dioramy) */}
       {/* góry znikają razem z UI przy wjeździe kamery (inaczej prześwitują przez gasnący pokój) */}
       <motion.div aria-hidden="true" className="absolute inset-0 pointer-events-none" style={{ opacity: uiFade }}>
       <div
-        className="absolute inset-x-0 bottom-0 h-[38%] opacity-[0.07] pointer-events-none"
+        className="absolute inset-x-0 bottom-0 h-[38%] opacity-[0.11] pointer-events-none"
         style={{
           background: 'linear-gradient(180deg, #c9a882, transparent)',
           WebkitMask:

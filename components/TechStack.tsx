@@ -19,6 +19,7 @@ import {
 } from 'react-icons/fa'
 import type { IconType } from 'react-icons'
 import type { DeepLink } from '@/components/scrollNav'
+import { playPegClink, playRelayClick } from '@/components/sound/paperFoley'
 
 type Category = 'languages' | 'ai' | 'web' | 'data' | 'cloud' | 'web3' | 'practices'
 
@@ -33,7 +34,7 @@ interface Technology {
 const technologies: Technology[] = [
   // Languages
   { name: 'Python', category: 'languages', icon: SiPython, projects: ['Octant V2 · Golem', 'Efektywniejsi automations', 'DAC, Red Bull, Invicta, Nokia'] },
-  { name: 'Go', category: 'languages', icon: SiGo, projects: ['DeFi microservices · DAC', 'Services on AWS (EKS)', 'Performance-critical backends'] },
+  { name: 'Go', category: 'languages', icon: SiGo, projects: ['DeFi services · DAC', 'Services on AWS (EKS)', 'Performance-critical backends'] },
   { name: 'TypeScript', category: 'languages', icon: SiTypescript, projects: ['Octant V2 · Golem', 'Full-stack web apps', 'Type-safe systems'] },
   { name: 'JavaScript', category: 'languages', icon: SiJavascript, projects: ['Web apps · Inter Cars', 'Full-stack web apps', 'Web3 dApps'] },
   { name: 'C++', category: 'languages', icon: SiCplusplus, projects: ['R&D · Nokia', 'Software · DevsHouse', 'Performance-critical code'] },
@@ -151,27 +152,47 @@ function UsedIn({ projects }: { projects: string[] }) {
   )
 }
 
+const PROJECT_FILTERS: { id: string; label: string; match: string }[] = [
+  { id: 'octant', label: 'Octant V2', match: 'Octant|Golem' },
+  { id: 'efektywniejsi', label: 'Efektywniejsi', match: 'Efektywniejsi|n8n' },
+  { id: 'dac', label: 'DAC Digital', match: 'DAC|DeFi' },
+  { id: 'redbull', label: 'Red Bull', match: 'Red Bull' },
+  { id: 'invicta', label: 'Invicta', match: 'Invicta' },
+  { id: 'nokia', label: 'Nokia', match: 'Nokia' },
+]
+
 // stałe "losowe" przechylenie zawieszek na haczykach
 const SWAY = [-4, 3, -2, 5, -3, 2, -5, 4]
 
 /**
  * Stack = pokój "AI lab": tablica perforowana (pegboard) z narzędziami.
- * Każda technologia to papierowa zawieszka na haczyku; hover/fokus/tap zdejmuje ją z haczyka
- * i pokazuje "Used in". Kategorie to naklejki z taśmy nad tablicą. Treść wg CV 2026.
+ * Każda technologia to papierowa zawieszka na haczyku; hover/fokus/tap zdejmuje ją z haczyka,
+ * porusza sąsiednie zawieszki podmuchem (wahadło) i pokazuje "Used in".
+ * Dodatkowy filtr projektowy pozwala jednym klikiem wyłowić cały stack użyty w Octant / DAC / Red Bull itd.
  */
 export default function TechStack() {
   const reduce = useReducedMotion()
   const [activeCategory, setActiveCategory] = useState<keyof typeof categories>('languages')
+  const [projectFilter, setProjectFilter] = useState<string | null>(null)
   const [open, setOpen] = useState<string | null>(null)
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null)
   // zawieszki kołyszą się na haczykach, gdy tablica wjeżdża w kadr i po zmianie kategorii (raz, gasnące wahadło)
   const board = useRef<HTMLDivElement>(null)
   const hung = useInView(board, { once: true, margin: '0px 0px -18% 0px' })
-  const filteredTechs = technologies.filter((t) => t.category === activeCategory)
+  const activeProj = PROJECT_FILTERS.find((p) => p.id === projectFilter)
+  const filteredTechs = activeProj
+    ? technologies.filter((t) => new RegExp(activeProj.match, 'i').test(t.projects.join(' ')))
+    : technologies.filter((t) => t.category === activeCategory)
+  const gridCols =
+    filteredTechs.length === 6
+      ? 'grid-cols-2 sm:grid-cols-3'
+      : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4'
   // głęboki link #stack/<kategoria> (pokój AI lab → ai): zakładka przełącza się, zanim strona dojedzie
   useEffect(() => {
     const on = (e: Event) => {
       const d = (e as CustomEvent<DeepLink | null>).detail
       if (d?.id !== 'stack' || !d.item || !(d.item in categories)) return
+      setProjectFilter(null)
       setActiveCategory(d.item as keyof typeof categories)
       setOpen(null)
     }
@@ -180,9 +201,9 @@ export default function TechStack() {
   }, [])
 
   return (
-    <section id="stack" className="relative py-16 sm:py-24 scroll-mt-20">
+    <section id="stack" className="relative py-20 sm:py-28 scroll-mt-24">
       <div className="max-w-6xl mx-auto px-4 sm:px-8">
-        <div className={`${ROOM_ROW} mb-12 sm:mb-14`}>
+        <div className={`${ROOM_ROW} mb-10 sm:mb-12`}>
           <SectionHeader
             index="03"
             eyebrow="ls -la /usr/bin/skills"
@@ -193,15 +214,15 @@ export default function TechStack() {
                 <span className="text-paper-muted">Domain knowledge = power.</span>
               </>
             }
-            lead="Adaptability allows writing efficient code in any stack"
+            lead="Adaptability allows writing efficient code in any stack."
           />
-          <RoomCutout room={3} className={ROOM_CLS} />
+          <RoomCutout room={3} className={`${ROOM_CLS} md:mt-6`} />
         </div>
 
         {/* naklejki kategorii */}
-        <div className="flex flex-wrap gap-2 sm:gap-3 mb-6" role="tablist" aria-label="Skill categories">
+        <div className="flex flex-wrap gap-2 sm:gap-3 mb-4" role="tablist" aria-label="Skill categories">
           {(Object.keys(categories) as (keyof typeof categories)[]).map((key, i) => {
-            const active = activeCategory === key
+            const active = !projectFilter && activeCategory === key
             return (
               <button
                 key={key}
@@ -209,6 +230,8 @@ export default function TechStack() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => {
+                  playRelayClick(0.92 + i * 0.04)
+                  setProjectFilter(null)
                   setActiveCategory(key)
                   setOpen(null)
                 }}
@@ -221,39 +244,83 @@ export default function TechStack() {
           })}
         </div>
 
+        {/* szybki filtr projektowy — pokazuje cały stack wybranego projektu na jednej tablicy */}
+        <div className="flex flex-wrap items-center gap-2 mb-6 font-mono text-xs">
+          <span className="text-paper-dim uppercase tracking-[0.14em] mr-1">filter by project:</span>
+          {PROJECT_FILTERS.map((pf) => {
+            const on = projectFilter === pf.id
+            return (
+              <button
+                key={pf.id}
+                type="button"
+                aria-pressed={on}
+                onClick={() => {
+                  playRelayClick(on ? 0.85 : 1.12)
+                  setProjectFilter(on ? null : pf.id)
+                  setOpen(null)
+                }}
+                className={`px-2.5 py-1 border transition-colors ${
+                  on
+                    ? 'border-accent bg-accent/15 text-accent'
+                    : 'border-cocoa-500/60 bg-cocoa-900/60 text-paper-muted hover:border-accent/50 hover:text-paper'
+                }`}
+              >
+                {on ? `✓ ${pf.label}` : pf.label}
+              </button>
+            )
+          })}
+        </div>
+
         {/* tablica perforowana */}
         <div ref={board} className="pegboard" data-swing={hung || undefined}>
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-8 sm:gap-x-8 sm:gap-y-12">
+          <div className={`grid ${gridCols} gap-x-4 gap-y-8 sm:gap-x-8 sm:gap-y-12`}>
             <AnimatePresence mode="popLayout" initial={false}>
               {filteredTechs.map((tech, index) => {
                 const isOpen = open === tech.name
+                // fizyka "podmuchu": najechanie na sąsiednią zawieszkę lekko ją wychyla na haczyku
+                const neighborPush =
+                  !reduce && hoveredIdx !== null && hoveredIdx !== index && Math.abs(hoveredIdx - index) === 1
+                    ? (index > hoveredIdx ? 4.5 : -4.5)
+                    : 0
                 return (
                   <motion.div
                     key={tech.name}
                     layout
                     className="relative flex flex-col items-center"
                     initial={reduce ? { opacity: 0 } : { opacity: 0, y: -40, rotate: SWAY[index % SWAY.length] * 3 }}
-                    animate={{ opacity: 1, y: 0, rotate: 0 }}
+                    animate={{ opacity: 1, y: 0, rotate: neighborPush }}
                     exit={reduce ? { opacity: 0 } : { opacity: 0, y: 60, rotate: SWAY[index % SWAY.length] * 4, transition: { duration: 0.3 } }}
-                    transition={{ type: 'spring', stiffness: 260, damping: 16, delay: index * 0.035 }}
+                    transition={{ type: 'spring', stiffness: 260, damping: 16, delay: hoveredIdx !== null ? 0 : index * 0.03 }}
                   >
                     {/* haczyk */}
                     <span className="peg-hook" aria-hidden="true" />
                     <button
                       type="button"
                       aria-expanded={isOpen}
-                      onMouseEnter={() => setOpen(tech.name)}
-                      onMouseLeave={() => setOpen((o) => (o === tech.name ? null : o))}
+                      onMouseEnter={() => {
+                        setOpen(tech.name)
+                        setHoveredIdx(index)
+                        playPegClink(index)
+                      }}
+                      onMouseLeave={() => {
+                        setOpen((o) => (o === tech.name ? null : o))
+                        setHoveredIdx((h) => (h === index ? null : h))
+                      }}
                       onFocus={() => setOpen(tech.name)}
                       onBlur={() => setOpen((o) => (o === tech.name ? null : o))}
-                      onClick={() => setOpen((o) => (o === tech.name ? null : tech.name))}
+                      onClick={() => {
+                        playPegClink(index)
+                        setOpen((o) => (o === tech.name ? null : tech.name))
+                      }}
                       className={`peg-tag group ${isOpen ? 'peg-tag-open' : ''}`}
                       style={{ ['--sway' as string]: `${SWAY[index % SWAY.length]}deg`, ['--n' as string]: index }}
                     >
                       <span className="peg-hole" aria-hidden="true" />
-                      <tech.icon className="w-7 h-7 sm:w-8 sm:h-8 mb-2 text-ink/70 group-hover:text-ink transition-colors" />
+                      <span className="w-10 h-10 mx-auto mb-2 grid place-items-center text-ink/75 group-hover:text-ink transition-colors">
+                        <tech.icon className={tech.name === 'Go' ? 'w-9 h-9' : 'w-7 h-7 sm:w-8 sm:h-8'} />
+                      </span>
                       <span className="block font-display text-[17px] sm:text-lg leading-tight text-ink">{tech.name}</span>
-                      <span className="block font-mono text-xs text-ink/70 mt-1 line-clamp-1">{tech.projects[0]}</span>
+                      <span className="block font-mono text-xs text-ink/75 mt-1 line-clamp-1">{tech.projects[0]}</span>
                     </button>
                     {/* "used in" — karteczka wysuwana spod zawieszki */}
                     <AnimatePresence>{isOpen && <UsedIn projects={tech.projects} />}</AnimatePresence>

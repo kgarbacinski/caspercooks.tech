@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { AnimatePresence, motion, useAnimate } from 'framer-motion'
 import { useReducedMotion } from '@/hooks/useSafeReducedMotion'
 import { FaEnvelope, FaLinkedin, FaGithub, FaUserTie, FaRocket, FaComments } from 'react-icons/fa'
@@ -8,6 +8,7 @@ import { FaXTwitter } from 'react-icons/fa6' // ikona X zamiast starego ptaka
 import { SectionHeader, EASE } from '@/components/ui/Section'
 import { useTheme } from '@/contexts/ThemeContext'
 import LetterFold from '@/components/ui/LetterFold'
+import { playPaperRustle, playRelayClick, playWaxStamp } from '@/components/sound/paperFoley'
 
 /**
  * Kontakt = list i koperta. Formularz to kartka listowa (kremowy papier w linie),
@@ -67,14 +68,32 @@ export default function ContactSection() {
   const [scope, animate] = useAnimate()
   const [mailing, setMailing] = useState(false) // trwa animacja koperty
 
+  // nasłuch wstępnego wypełnienia listu z teczki projektu lub paragonu ⌘K
+  useEffect(() => {
+    const onPrefill = (e: Event) => {
+      const d = (e as CustomEvent<{ type?: ContactType; message?: string }>).detail
+      if (!d) return
+      setFormData((f) => ({
+        ...f,
+        ...(d.type ? { type: d.type } : null),
+        ...(d.message ? { message: d.message } : null),
+      }))
+      setError('')
+    }
+    window.addEventListener('contact:prefill', onPrefill)
+    return () => window.removeEventListener('contact:prefill', onPrefill)
+  }, [])
+
   // list → koperta → pieczęć → odlot
   const mailAway = async () => {
     if (reduce) return
     setMailing(true)
+    playPaperRustle(0.85, 0.92)
     await animate('.letter', { scaleY: 0.34, y: 140, opacity: 0.9 }, { duration: 0.55, ease: [0.6, 0, 0.3, 1] })
     await animate('.envelope', { opacity: 1, y: 0 }, { duration: 0.01 })
     await animate('.letter', { opacity: 0 }, { duration: 0.15 })
     await animate('.env-flap', { rotateX: 0 }, { duration: 0.4, ease: 'easeInOut' })
+    playWaxStamp()
     await animate('.env-seal', { scale: [2.4, 0.9, 1], opacity: [0, 1, 1], rotate: [-25, 4, 0] }, { duration: 0.4, ease: 'easeOut' })
     await animate('.envelope', { x: ['0%', '-3%'], rotate: -3 }, { duration: 0.18 })
     await animate('.envelope', { x: '140%', y: -260, rotate: 18, opacity: 0 }, { duration: 0.75, ease: [0.5, 0, 0.9, 0.5] })
@@ -158,7 +177,7 @@ export default function ContactSection() {
   ]
 
   return (
-    <section id="contact" className="relative py-16 sm:py-24 scroll-mt-20 overflow-hidden">
+    <section id="contact" className="relative py-16 sm:py-24 scroll-mt-24 overflow-hidden">
       <div className="max-w-6xl mx-auto px-4 sm:px-8">
         <SectionHeader
           index={theme === 'developer' ? '06' : '05'}
@@ -208,7 +227,10 @@ export default function ContactSection() {
                             key={s.type}
                             type="button"
                             aria-pressed={active}
-                            onClick={() => update({ type: s.type })}
+                            onClick={() => {
+                              playRelayClick(0.95 + i * 0.08)
+                              update({ type: s.type })
+                            }}
                             className={`postage ${active ? 'postage-active' : ''}`}
                             style={{ rotate: `${[-4, 2, -1][i]}deg` }}
                           >
@@ -396,8 +418,8 @@ export default function ContactSection() {
                 help bring your vision to life.
               </p>
               <div className="flex flex-wrap gap-2">
-                {['Full-Stack', 'Web3', 'Tech Lead', 'Architecture'].map((tag) => (
-                  <span key={tag} className="font-mono text-xs px-2 py-1 border border-ink/25 text-ink/70">
+                {['AI Agents', 'Full-Stack', 'Web3', 'Tech Lead', 'Architecture'].map((tag) => (
+                  <span key={tag} className="font-mono text-xs px-2 py-1 border border-ink/25 text-ink/75">
                     {tag}
                   </span>
                 ))}

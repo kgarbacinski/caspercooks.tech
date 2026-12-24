@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import localFont from 'next/font/local'
 import './globals.css'
 import { ThemeProvider } from '@/contexts/ThemeContext'
+import { SoundProvider } from '@/contexts/SoundContext'
 
 // dwa kroje: ciepły szeryf (nagłówki i tekst) pasujący do papierowej dioramy + mono dla akcentów "dev"
 // pliki w repo (app/fonts/README.md): Google podmienia czcionki bez zapowiedzi i nowy build gubił ozdobny „&”
@@ -66,7 +67,9 @@ export default function RootLayout({
       </head>
       <body>
         <ThemeProvider>
-          {children}
+          <SoundProvider>
+            {children}
+          </SoundProvider>
         </ThemeProvider>
       </body>
     </html>

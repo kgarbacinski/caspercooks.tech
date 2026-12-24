@@ -3,14 +3,15 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import Image from 'next/image'
-import { motion, useInView, useMotionValue, useMotionValueEvent, useTransform } from 'framer-motion'
+import { AnimatePresence, motion, useInView, useMotionValue, useMotionValueEvent, useTransform } from 'framer-motion'
 import type { MotionValue } from 'framer-motion'
 import { usePageScrollProgress } from '@/hooks/usePageScroll'
 import { useReducedMotion } from '@/hooks/useSafeReducedMotion'
 import { useTheme } from '@/contexts/ThemeContext'
 import { SectionHeader, EASE } from '@/components/ui/Section'
-import { docTop, registerTarget } from '@/components/scrollNav'
+import { docTop, navigateTo, registerTarget } from '@/components/scrollNav'
 import RowDots from '@/components/ui/RowDots'
+import { playPaperRustle, playRelayClick } from '@/components/sound/paperFoley'
 
 /**
  * Projekty = archiwum teczek (pokój "Infra" / "devs-mentoring").
@@ -31,8 +32,21 @@ interface Project {
   tech: string[]
   description: string
   impact?: string
+  highlights?: string[]
   role: string
   logo?: string
+}
+
+/** Czysty znak Golem Foundation (dwupierścieniowy monogram G w kolorze atramentu — bez poszarpanego PNG) */
+function GolemStamp({ className = 'w-9 h-9' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 64 64" className={className} fill="none" stroke="#2a1a10" strokeWidth="4.2" strokeLinecap="round" strokeLinejoin="round" aria-label="Golem Foundation mark">
+      <circle cx="32" cy="21" r="10.5" />
+      <circle cx="32" cy="43" r="10.5" />
+      <line x1="32" y1="31.5" x2="32" y2="32.5" />
+      <line x1="40.5" y1="13" x2="45" y2="9" />
+    </svg>
+  )
 }
 
 // kolejność = `git log`: w obrębie toru od najnowszego (daty i role wg CV 2026); id stałe, bo liczy się z nich hash
@@ -50,6 +64,11 @@ const projects: Project[] = [
     role: 'Senior AI Engineer',
     logo: '/logos/golem.png',
     impact: 'Durable Temporal agent layer for long-running workflows; LLM spend cut via caching & model routing',
+    highlights: [
+      'Architected Octant V2 end-to-end: backend, smart contracts & production agentic AI layer',
+      'Built durable Temporal execution with retries, checkpoints & cost budgets',
+      'Cut LLM latency and token spend via semantic caching and intelligent model routing',
+    ],
   },
   {
     id: 2,
@@ -62,6 +81,11 @@ const projects: Project[] = [
     description:
       "Led AI engineering for an AI-powered automation ecosystem that removes repetitive manual steps from clients' marketing operations. Shipped production agentic automations; taught via live sessions and webinars.",
     impact: '200+ people trained on AI automation; production agentic automations shipped',
+    highlights: [
+      'Designed production agentic workflows removing manual steps in client marketing ops',
+      'Combined Temporal durability, FastAPI services, LLMs & n8n orchestration',
+      'Delivered live technical webinars and workshops for 200+ practitioners',
+    ],
     role: 'Co-Founder & Leading AI Engineer',
     logo: '/logos/efektywniejsi.svg',
   },
@@ -106,6 +130,11 @@ const projects: Project[] = [
     role: 'Backend Team Leader',
     logo: '/logos/dac_logo.png',
     impact: '3 client products delivered from scratch; Go microservices for a DeFi protocol on AWS',
+    highlights: [
+      'Led a 4-person cross-functional team (devs + PO) shipping 3 greenfield products (AllCloud, Amini)',
+      'Engineered high-throughput Go microservices for a DeFi protocol on AWS EKS/RDS/S3',
+      'Facilitated Event Storming & Domain-Driven Design across backend services',
+    ],
   },
   {
     id: 7,
@@ -120,6 +149,10 @@ const projects: Project[] = [
     role: 'Backend Team Leader',
     logo: '/logos/redbull.png',
     impact: 'Delivered a data + backend platform for player scouting; led the engineering team',
+    highlights: [
+      'Unified data pipelines and Django/PostgreSQL backend for international scouting workflows',
+      'Mentored engineers and owned core backend architecture & Redis performance layer',
+    ],
   },
   {
     id: 5,
@@ -255,13 +288,21 @@ const docLeft = (el: HTMLElement) => {
   return t
 }
 
-function Folder({ p, i, active, note = true }: { p: Project; i: number; active: boolean; note?: boolean }) {
+const FLAGSHIP = new Set(['octant', 'efektywniejsi', 'dac', 'redbull', 'devs-mentoring'])
+
+function Folder({ p, i, active, note = true, onOpen }: { p: Project; i: number; active: boolean; note?: boolean; onOpen: (p: Project) => void }) {
   const isDev = p.type === 'developer'
+  const isFlagship = FLAGSHIP.has(p.slug)
+  const darkLogo = p.company === 'Efektywniejsi'
   return (
     <article
       data-deep={p.slug}
       data-stamp={note ? undefined : 'up'}
-      className={`folder group relative shrink-0 w-[82vw] max-w-[26.25rem] sm:w-[26.25rem] lg:w-[25rem] xl:w-[26.875rem] ${isDev ? 'folder-dev' : 'folder-ceo'} ${active ? '' : 'folder-other'}`}
+      onClick={() => {
+        playPaperRustle(0.75, 1.02)
+        onOpen(p)
+      }}
+      className={`folder group relative shrink-0 cursor-pointer w-[82vw] max-w-[26.25rem] sm:w-[26.25rem] lg:w-[25rem] xl:w-[26.875rem] ${isDev ? 'folder-dev' : 'folder-ceo'} ${active ? '' : 'folder-other'}`}
       style={{ rotate: `${TILTS[i % TILTS.length]}deg` }}
     >
       {/* zakładka teczki: hash commita + data */}
@@ -271,20 +312,33 @@ function Folder({ p, i, active, note = true }: { p: Project; i: number; active: 
         <span>{p.year}</span>
       </div>
       <div className="folder-body">
-        <div className="flex items-start justify-between gap-4 mb-5">
-          <span className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.2em] px-2 py-1 border border-ink/30 text-ink/75">
-            <span className={`w-1.5 h-1.5 rounded-full ${isDev ? 'bg-[#0f9f5c]' : 'bg-[#d4541f]'}`} />
-            {isDev ? 'dev track' : 'ceo track'}
-          </span>
-          {/* logo firmy jako pieczątka */}
-          <div className="stamp-logo" aria-hidden={!p.logo}>
-            {p.logo ? (
+        <div className="flex items-start justify-between gap-3 mb-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.2em] px-2 py-1 border border-ink/30 text-ink/75">
+              <span className={`w-1.5 h-1.5 rounded-full ${isDev ? 'bg-[#136f45]' : 'bg-[#c24518]'}`} />
+              {isDev ? 'dev track' : 'ceo track'}
+            </span>
+            {isFlagship && (
+              <span className="inline-block font-mono text-[10px] font-semibold uppercase tracking-[0.18em] px-1.5 py-0.5 border border-[#9e3310]/70 text-[#8c2b0b] -rotate-2">
+                flagship
+              </span>
+            )}
+          </div>
+          {/* logo firmy jako czysta pieczątka tuszowa (Golem = czysty SVG mark, jasne logo = mix-blend-multiply) */}
+          <div className="stamp-logo overflow-hidden" aria-hidden={!p.logo}>
+            {p.slug === 'octant' ? (
+              <GolemStamp className="w-10 h-10" />
+            ) : p.logo ? (
               <Image
                 src={p.logo}
                 alt={`${p.company} logo`}
                 width={60}
                 height={60}
-                className={`object-contain ${p.company === 'Efektywniejsi' ? 'w-[92%] h-[92%] rounded-full bg-cocoa-900 p-1' : 'w-[70%] h-[70%]'}`}
+                className={`object-contain ${
+                  darkLogo
+                    ? 'w-[88%] h-[88%] rounded-full bg-cocoa-900 p-1.5'
+                    : 'w-[74%] h-[74%] mix-blend-multiply contrast-125'
+                }`}
               />
             ) : (
               <span className="font-display text-xl text-ink/70">{p.company.slice(0, 2)}</span>
@@ -296,18 +350,32 @@ function Folder({ p, i, active, note = true }: { p: Project; i: number; active: 
           {p.company} • {p.role}
         </p>
         <p className="text-[15px] text-paper-muted leading-relaxed mb-5">{p.description}</p>
-        <div className="flex flex-wrap gap-1.5 mb-16">
+        <div className="flex flex-wrap gap-1.5 mb-8">
           {p.tech.map((t) => (
             <span key={t} className="label-chip">
               {t}
             </span>
           ))}
         </div>
+        <div className="mb-10">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation()
+              playPaperRustle(0.75, 1.02)
+              onOpen(p)
+            }}
+            className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold uppercase tracking-[0.14em] text-ink underline decoration-ink/35 underline-offset-4 group-hover:text-[#7c260a] group-hover:decoration-[#7c260a] transition-colors"
+          >
+            <span>Open dossier</span>
+            <span aria-hidden="true" className="inline-block transition-transform group-hover:translate-x-0.5">↗</span>
+          </button>
+        </div>
       </div>
       {/* impact na żółtej karteczce przyklejonej do teczki */}
       <div className="note-flap" data-up={note ? undefined : true} style={{ ['--i' as string]: i % 4 }}>
       <div className="sticky-note">
-        <span className="block font-mono text-xs uppercase tracking-[0.2em] text-ink/55 mb-1">Impact &amp; Results</span>
+        <span className="block font-mono text-xs font-semibold uppercase tracking-[0.18em] text-ink/80 mb-1">Impact &amp; Results</span>
         <span className="block text-[13.5px] leading-snug text-ink">
           {p.impact ||
             'Successfully delivered complex solution with high code quality and performance. Collaborated with cross-functional teams to exceed client expectations.'}
@@ -318,9 +386,214 @@ function Folder({ p, i, active, note = true }: { p: Project; i: number; active: 
   )
 }
 
+/** Otwarta teczka akt (modal 3D): pełny widok projektu + nawigacja między commitami + szybki skok do kontaktu */
+function DossierModal({
+  project,
+  ordered,
+  onClose,
+  onSelect,
+}: {
+  project: Project
+  ordered: Project[]
+  onClose: () => void
+  onSelect: (p: Project) => void
+}) {
+  const idx = ordered.findIndex((x) => x.id === project.id)
+  const prev = ordered[(idx - 1 + ordered.length) % ordered.length]
+  const next = ordered[(idx + 1) % ordered.length]
+  const isDev = project.type === 'developer'
+  const darkLogo = project.company === 'Efektywniejsi'
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+      if (e.key === 'ArrowLeft') {
+        playPaperRustle(0.5, 0.95)
+        onSelect(prev)
+      }
+      if (e.key === 'ArrowRight') {
+        playPaperRustle(0.5, 1.05)
+        onSelect(next)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose, onSelect, prev, next])
+
+  return (
+    <motion.div
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${project.title} dossier`}
+      className="fixed inset-0 z-[90] grid place-items-center p-4 sm:p-8 bg-night/80 backdrop-blur-sm"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      onClick={onClose}
+    >
+      <motion.div
+        key={project.id}
+        onClick={(e) => e.stopPropagation()}
+        initial={{ opacity: 0, y: 28, rotateX: -14, scale: 0.95 }}
+        animate={{ opacity: 1, y: 0, rotateX: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 18, scale: 0.96 }}
+        transition={{ type: 'spring', stiffness: 320, damping: 26 }}
+        style={{ transformPerspective: 1200 }}
+        className="relative w-full max-w-2xl max-h-[88svh] overflow-y-auto"
+      >
+        {/* zakładka akt */}
+        <div className="inline-flex items-center gap-2 ml-6 px-4 py-1.5 font-mono text-xs text-ink/90 rounded-t-lg" style={{ background: isDev ? '#b98f5f' : '#bb7f58' }}>
+          <span className="font-semibold text-[#3a1204]">commit {hash(project)}</span>
+          <span className="opacity-50">·</span>
+          <span>{project.year}</span>
+          <span className="opacity-50">·</span>
+          <span>{String(idx + 1).padStart(2, '0')}/{String(ordered.length).padStart(2, '0')}</span>
+        </div>
+
+        {/* rozłożona teczka */}
+        <div className="letter-paper p-6 sm:p-10 text-ink">
+          <div className="flex items-start justify-between gap-4 mb-6">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 font-mono text-xs uppercase tracking-[0.2em] px-2.5 py-1 border border-ink/30 text-ink/80">
+                <span className={`w-1.5 h-1.5 rounded-full ${isDev ? 'bg-[#136f45]' : 'bg-[#c24518]'}`} />
+                {isDev ? 'dev track' : 'ceo track'}
+              </span>
+              {FLAGSHIP.has(project.slug) && (
+                <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] px-2 py-0.5 border border-[#9e3310]/70 text-[#8c2b0b] -rotate-2">
+                  flagship dossier
+                </span>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                playRelayClick(0.85)
+                onClose()
+              }}
+              aria-label="Close dossier"
+              className="w-9 h-9 grid place-items-center border border-ink/25 hover:border-ink text-ink/70 hover:text-ink font-mono text-lg transition-colors"
+            >
+              ×
+            </button>
+          </div>
+
+          <div className="flex items-center gap-4 mb-6">
+            {(project.slug === 'octant' || project.logo) && (
+              <div className="stamp-logo !w-14 !h-14 !rotate-0 !filter-none overflow-hidden shrink-0">
+                {project.slug === 'octant' ? (
+                  <GolemStamp className="w-9 h-9" />
+                ) : (
+                  <Image
+                    src={project.logo!}
+                    alt={`${project.company} logo`}
+                    width={56}
+                    height={56}
+                    className={`object-contain ${darkLogo ? 'w-[86%] h-[86%] rounded-full bg-cocoa-900 p-1' : 'w-[74%] h-[74%] mix-blend-multiply contrast-125'}`}
+                  />
+                )}
+              </div>
+            )}
+            <div>
+              <h3 className="font-display text-3xl sm:text-4xl leading-[1.08] text-ink">{project.title}</h3>
+              <p className="font-mono text-xs uppercase tracking-[0.14em] text-ink/75 mt-1.5">
+                {project.company} · {project.role}
+              </p>
+            </div>
+          </div>
+
+          <p className="text-base sm:text-lg leading-relaxed text-ink/85 mb-6">{project.description}</p>
+
+          {project.highlights && project.highlights.length > 0 && (
+            <div className="mb-6">
+              <span className="block font-mono text-xs font-semibold uppercase tracking-[0.18em] text-ink/70 mb-2.5">Key Engineering Notes</span>
+              <ul className="space-y-2 text-sm sm:text-[15px] text-ink/85">
+                {project.highlights.map((h) => (
+                  <li key={h} className="flex items-start gap-2.5">
+                    <span aria-hidden="true" className="text-[#a83f18] font-mono mt-0.5">▸</span>
+                    <span>{h}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* przypięta karteczka impact */}
+          <div className="relative p-4 sm:p-5 mb-6 -rotate-[0.6deg]" style={{ background: 'linear-gradient(170deg, #fbe39a, #f2cd6c)', boxShadow: '0 14px 20px -12px rgba(0,0,0,0.45)' }}>
+            <span className="block font-mono text-xs font-semibold uppercase tracking-[0.18em] text-ink/80 mb-1">Impact &amp; Results</span>
+            <p className="text-sm sm:text-base text-ink font-medium leading-snug">
+              {project.impact ||
+                'Successfully delivered complex solution with high code quality and performance. Collaborated with cross-functional teams to exceed client expectations.'}
+            </p>
+          </div>
+
+          {/* stack */}
+          <div className="mb-8">
+            <span className="block font-mono text-xs uppercase tracking-[0.18em] text-ink/55 mb-2.5">Tools &amp; Stack</span>
+            <div className="flex flex-wrap gap-2">
+              {project.tech.map((t) => (
+                <span key={t} className="font-mono text-xs px-2.5 py-1 border border-ink/25 bg-[#e6d5b4]/70 text-ink">
+                  {t}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          {/* dolna nawigacja */}
+          <div className="pt-5 border-t border-dashed border-ink/25 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  playPaperRustle(0.5, 0.95)
+                  onSelect(prev)
+                }}
+                className="px-3 py-2 border border-ink/30 hover:border-ink font-mono text-xs text-ink/80 hover:text-ink transition-colors"
+              >
+                ← Prev
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  playPaperRustle(0.5, 1.05)
+                  onSelect(next)
+                }}
+                className="px-3 py-2 border border-ink/30 hover:border-ink font-mono text-xs text-ink/80 hover:text-ink transition-colors"
+              >
+                Next →
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                playRelayClick(1.05)
+                onClose()
+                window.dispatchEvent(
+                  new CustomEvent('contact:prefill', {
+                    detail: {
+                      type: isDev ? 'developer' : 'founder',
+                      message: `Hi Kacper! Saw your "${project.title}" work at ${project.company} — I'd love to discuss a similar challenge.`,
+                    },
+                  }),
+                )
+                navigateTo('#contact')
+              }}
+              className="seal-btn !min-h-[40px] !pl-4 !pr-4 !py-2 !text-xs"
+            >
+              <span>Discuss similar work</span>
+              <span className="seal-btn__arrow" aria-hidden="true">→</span>
+            </button>
+          </div>
+        </div>
+      </motion.div>
+    </motion.div>
+  )
+}
+
 export default function ProjectsTimeline() {
   const { theme } = useTheme()
   const reduce = useReducedMotion()
+  const [dossier, setDossier] = useState<Project | null>(null)
   const mine = projects.filter((p) => p.type === theme)
   const other = projects.filter((p) => p.type !== theme)
   const ordered = [...mine, ...other]
@@ -449,7 +722,7 @@ export default function ProjectsTimeline() {
   )
 
   return (
-    <section id="projects" className="relative scroll-mt-20">
+    <section id="projects" className="relative scroll-mt-24">
       {/* desktop: przypięty poziomy przejazd */}
       <div ref={wrapRef} className="relative hidden lg:block" style={{ height: `calc(100vh + ${dist}px)` }}>
         <div data-pin className="sticky top-0 h-screen overflow-hidden flex flex-col [justify-content:safe_center] pt-20">
@@ -476,7 +749,7 @@ export default function ProjectsTimeline() {
                   </div>
                 )}
                 <FolderSlot x={x} scale={fit.s} order={`${theme}-${i}`} still={reduce}>
-                  {(note) => <Folder p={p} i={i} active={p.type === theme} note={note && (reduce || arrived)} />}
+                  {(note) => <Folder p={p} i={i} active={p.type === theme} note={note && (reduce || arrived)} onOpen={setDossier} />}
                 </FolderSlot>
               </div>
             ))}
@@ -522,13 +795,17 @@ export default function ProjectsTimeline() {
               transition={{ duration: 0.6, ease: EASE, delay: Math.min(i, 3) * 0.06 }}
             >
               <div className="folder-swipe">
-                <Folder p={p} i={i} active={p.type === theme} note={reduce || noted.has(i)} />
+                <Folder p={p} i={i} active={p.type === theme} note={reduce || noted.has(i)} onOpen={setDossier} />
               </div>
             </motion.div>
           ))}
         </div>
-        <p className="px-4 font-mono text-xs uppercase tracking-[0.18em] text-paper-dim text-center">swipe → {ordered.length} commits</p>
+        <p className="px-4 font-mono text-xs uppercase tracking-[0.18em] text-paper-dim text-center">swipe → {ordered.length} commits · tap any folder to open</p>
       </div>
+
+      <AnimatePresence>
+        {dossier && <DossierModal project={dossier} ordered={ordered} onClose={() => setDossier(null)} onSelect={setDossier} />}
+      </AnimatePresence>
     </section>
   )
 }

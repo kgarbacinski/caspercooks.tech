@@ -158,7 +158,7 @@ function Counter({ value, suffix = '' }: { value: number; suffix?: string }) {
     let raf = 0
     const t0 = performance.now()
     const tick = (t: number) => {
-      const p = Math.min(1, (t - t0) / 1400)
+      const p = Math.min(1, (t - t0) / 650)
       setN(Math.round(value * (1 - Math.pow(1 - p, 3))))
       if (p < 1) raf = requestAnimationFrame(tick)
     }
@@ -273,11 +273,11 @@ export default function AboutSection() {
   const colY = useTransform(pinIn, (v) => (reduce ? '0vh' : `${(Math.pow(1 - v, 1.8) - (1 - v)) * 100}vh`))
   const glowBase = useTransform(scrollYProgress, [0, 0.5, 1], [0.35, 0.8, 0.55])
   const glow = useTransform([glowBase, shown], ([g, v]: number[]) => g * v)
-  // figurka w tym samym miejscu względem pokoju co na wyspie
+  // figurka osadzona na progu pokoju (lekko bliżej ściany + szerszy cień kontaktowy, żeby nie wisiała w pustce)
   const rb = ROOM_BOX[KEY[story]][0]
   const fb = FIG[KEY[story]]
   const figPos = {
-    left: `${((fb.l - rb.l) / rb.w) * 100}%`,
+    left: `${((fb.l - rb.l) / rb.w) * 100 - 4}%`,
     top: `${((fb.t - rb.t) / rb.h) * 100}%`,
     width: `${(fb.w / rb.w) * 100}%`,
     height: `${(fb.h / rb.h) * 100}%`,
@@ -403,9 +403,10 @@ export default function AboutSection() {
                     </div>
                   </motion.div>
                 </AnimatePresence>
-                {/* figurka stoi w progu pokoju — dokładnie tam, gdzie na wyspie */}
+                {/* figurka stoi w progu pokoju z wyraźnym cieniem kontaktowym i podestem */}
                 <div ref={figEl} aria-hidden="true" className="absolute" style={figPos}>
-                  <div className="absolute left-[-10%] right-[-10%] bottom-[-2.5%] h-[5%] rounded-[50%] bg-black/60 blur-[3px]" />
+                  <div className="absolute left-[-18%] right-[-18%] bottom-[-3.5%] h-[8%] rounded-[50%] bg-black/80 blur-[6px]" />
+                  <div className="absolute left-[-4%] right-[-4%] bottom-[-1.5%] h-[3.5%] rounded-[50%] bg-[#4a2e1b]/55 blur-[2px]" />
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={`/diorama/v2/fig-${KEY[story]}.webp`} srcSet={FIG_SET(KEY[story])} sizes="(min-width: 1024px) and (min-aspect-ratio: 4/5) 10rem, 30vw" loading="lazy" alt="" className="absolute inset-0 w-full h-full" />
                   {!reduce && <FigShade ref={figShade} src={`/diorama/v2/fig-${KEY[story]}.webp`} />}

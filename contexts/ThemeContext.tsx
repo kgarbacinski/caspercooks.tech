@@ -34,14 +34,14 @@ interface ThemeContextType {
 
 const ThemeContext = createContext<ThemeContextType | undefined>(undefined)
 
-/** Oś czasu przełączenia w ms — komponenty liczą swoje animacje względem początku fazy. */
+/** Oś czasu przełączenia w ms — ciaśniejsza choreografia (~1.9 s zamiast 3.2 s, bez pustej pauzy nad płaską skałą). */
 export const SWITCH = {
-  inplace: { covered: 960, entering: 1020, done: 3200 },
-  curtain: { sheetIn: 0, covered: 560, sheetOut: 900, entering: 1150, done: 3550 },
+  inplace: { covered: 620, entering: 660, done: 2250 },
+  curtain: { sheetIn: 0, covered: 460, sheetOut: 760, entering: 920, done: 2550 },
   /** trwanie fazy "entering" rozpisane dla dioramy (od początku fazy) */
-  enter: { popUp: 0, figure: 380, lights: 700 },
+  enter: { popUp: 0, figure: 260, lights: 480 },
   /** trwanie fazy "leaving" (tryb inplace) */
-  leave: { figure: 0, lightsOff: 120, fold: 360 },
+  leave: { figure: 0, lightsOff: 80, fold: 220 },
 }
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {

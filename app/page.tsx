@@ -12,6 +12,7 @@ import Footer from '@/components/Footer'
 import { CableDivider } from '@/components/ui/Section'
 import ThemeWipe from '@/components/ThemeWipe'
 import PageEffects from '@/components/PageEffects'
+import ReceiptPrinter from '@/components/ReceiptPrinter'
 import { MotionConfig } from 'framer-motion'
 import { useTheme } from '@/contexts/ThemeContext'
 
@@ -29,6 +30,7 @@ export default function Home() {
     <MotionConfig reducedMotion="user">
       <PageEffects />
       <ThemeWipe />
+      <ReceiptPrinter />
       <Navigation />
       <main className="overflow-x-clip">
         <HeroSection />
