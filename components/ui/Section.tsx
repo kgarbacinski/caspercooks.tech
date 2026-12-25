@@ -242,7 +242,7 @@ export function SectionHeader({
       viewport={{ once: true, margin: '-40px' }}
     >
       <div className="overflow-hidden py-1 -my-1 mb-3">
-        <motion.p className="eyebrow" variants={rise} custom={0}>
+        <motion.p className="eyebrow tab:will-change-transform" variants={rise} custom={0}>
           {/* telefon/tablet: numer na linii pisma etykiety; bez tab:* linię wyznacza kreska i numer opada o 4 px */}
           {index && (
             <span className="inline-flex items-center tab:items-baseline gap-2 text-accent mr-3">
@@ -253,9 +253,10 @@ export function SectionHeader({
           {eyebrow}
         </motion.p>
       </div>
+      {/* telefon/tablet: własna warstwa (will-change), bo iOS zostawiał przy krawędzi maski pasek liter z początku wjazdu */}
       {/* maska wjazdu tytułu: zapas u góry i u dołu na wydłużenia liter (Fraunces przy leading 1.04) */}
       <div className="overflow-hidden pt-[0.14em] -mt-[0.14em] pb-2">
-        <motion.h2 className="font-display text-4xl sm:text-5xl lg:text-6xl leading-[1.04] tracking-tight text-balance" variants={rise} custom={0.08}>
+        <motion.h2 className="tab:will-change-transform font-display text-4xl sm:text-5xl lg:text-6xl leading-[1.04] tracking-tight text-balance" variants={rise} custom={0.08}>
           {title}
         </motion.h2>
       </div>
