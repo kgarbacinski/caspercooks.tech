@@ -151,13 +151,14 @@ function CopyPart({ part, className = '' }: { part: Part; className?: string }) 
 
             {/* < 400 px: trzy karty w kolumnie (wartość i podpis w jednym wierszu) — w trzech wąskich kolumnach napisy łamały się po znaku */}
             {part === 'stats' && (
-              <div className="grid grid-cols-3 [@media(max-width:399px)]:grid-cols-1 gap-2 sm:gap-3 lg:gap-2 xl:gap-3 lg:mb-7 max-w-md">
+              <div className="grid grid-cols-3 [@media(max-width:399px)]:grid-cols-1 [@media(max-width:399px)]:[--stat-tilt:0.33] gap-2 sm:gap-3 lg:gap-2 xl:gap-3 lg:mb-7 max-w-md">
                 {c.stats.map((s, i) => (
                   <motion.div
                     key={i}
                     variants={pop}
                     className="hero-stat pl-3 pr-2.5 [@media(min-width:400px)_and_(max-width:639px)]:px-2.5 sm:pl-3.5 sm:pr-3 lg:pl-2.5 lg:pr-2 xl:pl-3.5 xl:pr-3 py-3 [@media(max-width:399px)]:py-2.5 font-mono"
-                    style={{ rotate: `${[-1.2, 0.9, -0.7][i]}deg` }}
+                    // < 400 px karta ma pełną szerokość: ten sam kąt rozjeżdżałby odstępy (2–14 px), więc przechył jest 3× mniejszy
+                    style={{ rotate: `calc(${[-1.2, 0.9, -0.7][i]}deg * var(--stat-tilt, 1))` }}
                   >
                     {/* sama karta zostaje, podmienia się tylko napis */}
                     <div className="grid">
@@ -261,7 +262,7 @@ export default function HeroSection() {
           initial={{ opacity: 1, y: 30, scale: 0.97 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ duration: 1, ease: [0.22, 1, 0.36, 1], delay: 0.15 }}
-          className="mt-1 mb-2 sm:mt-8 sm:mb-6 [@media(max-height:520px)]:sm:mb-20 lg:!my-0 -mx-3 sm:mx-0 lg:col-start-2 lg:row-start-1 lg:row-span-6 lg:self-center lg:-mr-[1vw] xl:-mr-[min(3vw,calc((100vw-80rem)/2+1.5rem))] 2xl:-mr-[6vw]"
+          className="mt-1 mb-2 sm:mt-8 sm:mb-6 [@media(max-height:520px)]:sm:mb-20 lg:!my-0 -mx-4 sm:mx-0 lg:col-start-2 lg:row-start-1 lg:row-span-6 lg:self-center lg:-mr-[1vw] xl:-mr-[min(3vw,calc((100vw-80rem)/2+1.5rem))] 2xl:-mr-[6vw]"
         >
           <EffectBoundary name="diorama" fallback={<StaticIsland />}>
             <Diorama />

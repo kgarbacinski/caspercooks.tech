@@ -223,7 +223,7 @@ export function SectionHeader({
   align = 'left',
 }: {
   index?: string
-  eyebrow: string
+  eyebrow: ReactNode
   title: ReactNode
   lead?: ReactNode
   className?: string
@@ -243,9 +243,10 @@ export function SectionHeader({
     >
       <div className="overflow-hidden py-1 -my-1 mb-3">
         <motion.p className="eyebrow" variants={rise} custom={0}>
+          {/* telefon/tablet: numer na linii pisma etykiety; bez tab:* linię wyznacza kreska i numer opada o 4 px */}
           {index && (
-            <span className="inline-flex items-center gap-2 text-accent mr-3">
-              <span className="w-6 h-px bg-accent shadow-glow" aria-hidden="true" />
+            <span className="inline-flex items-center tab:items-baseline gap-2 text-accent mr-3">
+              <span className="w-6 h-px tab:self-center bg-accent shadow-glow" aria-hidden="true" />
               {index}
             </span>
           )}

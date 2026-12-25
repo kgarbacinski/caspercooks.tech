@@ -663,6 +663,11 @@ body.founder-mode {
     background: linear-gradient(180deg, #dcc9a4, #e9d9b8 30%, #d3bd95);
     box-shadow: 0 0 0 1px rgba(90, 62, 40, 0.3), 0 14px 26px rgba(0, 0, 0, 0.35);
   }
+  /* cień brzegu panoramy gaśnie u góry i u dołu: tło hero nie jest już czarne, więc było widać jego prostokąt */
+  .pan-edge {
+    -webkit-mask-image: linear-gradient(transparent 22%, #000 40%, #000 82%, transparent 98%);
+    mask-image: linear-gradient(transparent 22%, #000 40%, #000 82%, transparent 98%);
+  }
   /* ——— hero na telefonie: cała wyspa w kadrze na czas wejścia, potem zbliżenie ——— */
   @media (max-width: 639px) and (prefers-reduced-motion: no-preference) {
     .hero-fit {

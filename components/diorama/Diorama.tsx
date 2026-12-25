@@ -410,13 +410,14 @@ export default function Diorama() {
   const scrollY = usePageScrollY()
   // paralaksa wyspy przy scrollu (telefon / tablet; desktop ma wjazd kamery): bez sprężyny — przy
   // natywnym scrollu dotykowym sprężyna dociągała wyspę jeszcze po zatrzymaniu palca („guma”)
-  // niski ekran (telefon poziomo): bez przesuwania — wyspa zjeżdżała kablami na tekst pod nią
+  // niski ekran (telefon poziomo): bez przesuwania — wyspa zjeżdżała kablami na tekst pod nią;
+  // telefon (< 640 px): też bez — kontener panoramy ma overflow-y hidden i ucinał zjeżdżające kable prostą linią
   const [low, setLow] = useState(false)
   const scrollYShift = useTransform(scrollY, (v) => (low ? 0 : Math.min(1, v / 850) * 120))
   const [wide, setWide] = useState(false)
   useEffect(() => {
     const mq = window.matchMedia(MQ.lg)
-    const lq = window.matchMedia('(max-height: 520px)')
+    const lq = window.matchMedia('(max-height: 520px), (max-width: 639px)')
     const sync = () => {
       setWide(mq.matches)
       setLow(lq.matches)
@@ -1068,10 +1069,10 @@ export default function Diorama() {
       </div>
       {/* miękkie wygaszenie brzegów panoramy: statyczne nakładki nad przewijanym kontenerem (nie przewijają się
           i nie malują się ponownie przy scrollu) zamiast mask-image na samym kontenerze */}
-      <div aria-hidden="true" className="sm:hidden pointer-events-none absolute left-0 top-0 bottom-0 w-[5%] bg-gradient-to-r from-night to-transparent" />
-      <div aria-hidden="true" className="sm:hidden pointer-events-none absolute right-0 top-0 bottom-0 w-[5%] bg-gradient-to-l from-night to-transparent" />
+      <div aria-hidden="true" className="pan-edge sm:hidden pointer-events-none absolute left-0 top-0 bottom-0 w-[5%] bg-gradient-to-r from-night to-transparent" />
+      <div aria-hidden="true" className="pan-edge sm:hidden pointer-events-none absolute right-0 top-0 bottom-0 w-[5%] bg-gradient-to-l from-night to-transparent" />
       {!finePointer && (
-        <div aria-hidden="true" style={{ opacity: panEnd || fit ? 0 : 1 }} className="sm:hidden transition-opacity duration-300 pointer-events-none absolute right-0 top-0 bottom-0 w-14 bg-gradient-to-l from-night/80 to-transparent flex items-center justify-end pr-2">
+        <div aria-hidden="true" style={{ opacity: panEnd || fit ? 0 : 1 }} className="pan-edge sm:hidden transition-opacity duration-300 pointer-events-none absolute right-0 top-0 bottom-0 w-14 bg-gradient-to-l from-night/80 to-transparent flex items-center justify-end pr-3">
           <span className="grid place-items-center w-7 h-7 rounded-full bg-cream text-ink text-sm shadow-lg animate-nudge-3">→</span>
         </div>
       )}
