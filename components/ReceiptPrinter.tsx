@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
 import { useReducedMotion } from '@/hooks/useSafeReducedMotion'
 import { navigateTo } from '@/components/scrollNav'
@@ -92,6 +94,9 @@ const PRESETS: ReceiptPreset[] = [
 ]
 
 export default function ReceiptPrinter() {
+  const pathname = usePathname()
+  const router = useRouter()
+  const isHome = pathname === '/'
   const reduce = useReducedMotion()
   const [open, setOpen] = useState(false)
   const [activeId, setActiveId] = useState<PresetKey>('hiring')
@@ -147,6 +152,10 @@ export default function ReceiptPrinter() {
   const prefillContact = () => {
     playPaperRustle(0.75, 0.95)
     setOpen(false)
+    if (!isHome) {
+      router.push('/#contact')
+      return
+    }
     window.dispatchEvent(
       new CustomEvent('contact:prefill', {
         detail: { type: preset.contactType, message: preset.prefill },
@@ -265,6 +274,10 @@ export default function ReceiptPrinter() {
                       onClick={() => {
                         playRelayClick(0.95)
                         setOpen(false)
+                        if (!isHome) {
+                          router.push(`/${preset.jumpHref}`)
+                          return
+                        }
                         navigateTo(preset.jumpHref)
                       }}
                       className="px-3 py-2 border border-ink/30 hover:border-ink text-ink/85 hover:text-ink text-[11px] uppercase tracking-[0.08em] transition-colors text-center"
@@ -279,6 +292,16 @@ export default function ReceiptPrinter() {
                       {copied ? '✓ Copied email' : 'Copy email'}
                     </button>
                   </div>
+                  <Link
+                    href="/blog/gothic-2-ai-agents"
+                    onClick={() => {
+                      playPaperRustle(0.55, 1.05)
+                      setOpen(false)
+                    }}
+                    className="block pt-2.5 mt-2 border-t border-dotted border-ink/25 text-center text-[11px] uppercase tracking-[0.1em] text-[#9a3412] hover:text-ink transition-colors"
+                  >
+                    New field log: Gothic II mod with AI agents →
+                  </Link>
                 </div>
               </div>
             </div>

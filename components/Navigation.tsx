@@ -1,6 +1,8 @@
 'use client'
 
 import { motion, AnimatePresence } from 'framer-motion'
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
 import { useTheme } from '@/contexts/ThemeContext'
 import { useSound } from '@/contexts/SoundContext'
 import { useState, useEffect, useRef } from 'react'
@@ -12,6 +14,7 @@ const navLinks = [
   { href: '#brands', label: 'brands' },
   { href: '#studio', label: 'studio' },
   { href: '#contact', label: 'contact' },
+  { href: '/blog', label: 'blog', isRoute: true },
 ]
 
 /**
@@ -19,10 +22,10 @@ const navLinks = [
  * z dioramy, która "wystaje" ponad górną krawędź — ta sama postać co na wyspie, strój zmienia się
  * z trybem (DEV / CEO). Hover: karteczka się prostuje, głowa podskakuje, obwódka w kolorze akcentu.
  */
-function Brand({ theme }: { theme: 'developer' | 'founder' }) {
+function Brand({ theme, isHome }: { theme: 'developer' | 'founder'; isHome: boolean }) {
   const k = theme === 'developer' ? 'dev' : 'ceo'
-  return (
-    <a href="#" className="flex items-center gap-3 min-h-11 min-w-11 group" aria-label="caspercooks.tech — back to top">
+  const inner = (
+    <>
       {/* znak: avatar figurki (głowa i ramiona, strój zgodny z trybem) w kremowym krążku; hover = pierścień w kolorze akcentu */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
@@ -37,11 +40,26 @@ function Brand({ theme }: { theme: 'developer' | 'founder' }) {
       <span className="hidden [@media(min-width:380px)]:inline font-mono text-sm text-paper/80 group-hover:text-accent transition-colors">
         caspercooks<span className="text-accent">.tech</span>
       </span>
+    </>
+  )
+  if (!isHome) {
+    return (
+      <Link href="/" className="flex items-center gap-3 min-h-11 min-w-11 group" aria-label="caspercooks.tech — home">
+        {inner}
+      </Link>
+    )
+  }
+  return (
+    <a href="#" className="flex items-center gap-3 min-h-11 min-w-11 group" aria-label="caspercooks.tech — back to top">
+      {inner}
     </a>
   )
 }
 
 export default function Navigation() {
+  const pathname = usePathname()
+  const isHome = pathname === '/'
+  const isBlog = pathname?.startsWith('/blog') ?? false
   const { theme, toggleTheme } = useTheme()
   const { soundOn, toggleSound } = useSound()
   const [activeSection, setActiveSection] = useState('')
@@ -115,24 +133,38 @@ export default function Navigation() {
       />
       {/* data-nav-bar: wysokość paska dla nawigacji po stronie (components/scrollNav) */}
       <div ref={barRef} data-nav-bar className="max-w-7xl mx-auto px-4 sm:px-8 h-16 sm:h-20 flex items-center justify-between">
-        <Brand theme={theme} />
+        <Brand theme={theme} isHome={isHome} />
 
         <div className="hidden lg:flex items-center gap-8 font-mono text-sm">
-          {navLinks.map((link) => (
-            <a
-              key={link.label}
-              href={link.href}
-              aria-current={activeSection === link.label ? 'location' : undefined}
-              className={`relative py-1 transition-colors ${
-                activeSection === link.label ? 'text-accent' : 'text-paper-muted hover:text-paper'
-              }`}
-            >
-              {link.label}
-              {activeSection === link.label && (
-                <motion.span layoutId="nav-underline" className="absolute -bottom-1 inset-x-0 h-px bg-accent shadow-glow" />
-              )}
-            </a>
-          ))}
+          {navLinks.map((link) => {
+            const targetHref = link.isRoute ? link.href : isHome ? link.href : `/${link.href}`
+            const active = link.isRoute ? isBlog : isHome && activeSection === link.label
+            const cls = `relative py-1 transition-colors ${active ? 'text-accent' : 'text-paper-muted hover:text-paper'}`
+            const underline = active && (
+              <motion.span layoutId="nav-underline" className="absolute -bottom-1 inset-x-0 h-px bg-accent shadow-glow" />
+            )
+            return link.isRoute || !isHome ? (
+              <Link
+                key={link.label}
+                href={targetHref}
+                aria-current={active ? 'page' : undefined}
+                className={cls}
+              >
+                {link.label}
+                {underline}
+              </Link>
+            ) : (
+              <a
+                key={link.label}
+                href={targetHref}
+                aria-current={active ? 'location' : undefined}
+                className={cls}
+              >
+                {link.label}
+                {underline}
+              </a>
+            )
+          })}
         </div>
 
         <div className="flex items-center gap-2 sm:gap-2.5">
@@ -232,18 +264,32 @@ export default function Navigation() {
           >
             {/* niski ekran (telefon poziomo): lista przewija się zamiast wychodzić poza ekran */}
             <div className="px-4 sm:px-8 py-2 max-h-[calc(100svh-4rem)] overflow-y-auto overscroll-contain">
-              {navLinks.map((link) => (
-                <a
-                  key={link.label}
-                  href={link.href}
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className={`block py-3 font-mono text-lg border-b border-cocoa-500/30 ${
-                    activeSection === link.label ? 'text-accent' : 'text-paper'
-                  }`}
-                >
-                  {link.label}
-                </a>
-              ))}
+              {navLinks.map((link) => {
+                const targetHref = link.isRoute ? link.href : isHome ? link.href : `/${link.href}`
+                const active = link.isRoute ? isBlog : isHome && activeSection === link.label
+                const cls = `block py-3 font-mono text-lg border-b border-cocoa-500/30 ${
+                  active ? 'text-accent' : 'text-paper'
+                }`
+                return link.isRoute || !isHome ? (
+                  <Link
+                    key={link.label}
+                    href={targetHref}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className={cls}
+                  >
+                    {link.label}
+                  </Link>
+                ) : (
+                  <a
+                    key={link.label}
+                    href={targetHref}
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className={cls}
+                  >
+                    {link.label}
+                  </a>
+                )
+              })}
               <div className="flex items-center gap-2 py-3">
                 <button
                   type="button"

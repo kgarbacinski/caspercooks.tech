@@ -1,5 +1,7 @@
 'use client'
 
+import Link from 'next/link'
+import { usePathname, useRouter } from 'next/navigation'
 import { useTheme } from '@/contexts/ThemeContext'
 import { FaGithub, FaLinkedin, FaEnvelope, FaTiktok } from 'react-icons/fa'
 import { FaXTwitter } from 'react-icons/fa6'
@@ -19,11 +21,18 @@ const socialLinks = [
  * WARSAW · PL · EST. 2015) oraz przycisk „wtyczki zasilania wyspy” wracający na górę z impulsem prądu.
  */
 export default function Footer() {
+  const pathname = usePathname()
+  const router = useRouter()
+  const isHome = pathname === '/'
   const { theme } = useTheme()
   const k = theme === 'developer' ? 'dev' : 'ceo'
 
   const returnToIsland = () => {
     playPowerSurge()
+    if (!isHome) {
+      router.push('/')
+      return
+    }
     window.dispatchEvent(new CustomEvent('island:surge'))
     navigateTo('#')
   }
@@ -36,7 +45,7 @@ export default function Footer() {
       <div className="max-w-6xl mx-auto px-4 sm:px-8 py-10 sm:py-12">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-8">
           <div className="flex items-center gap-4">
-            <a href="#" onClick={() => playRelayClick(1)} className="inline-flex items-center gap-3.5 min-h-11 group" aria-label="caspercooks.tech — back to top">
+            <Link href={isHome ? '#' : '/'} onClick={() => playRelayClick(1)} className="inline-flex items-center gap-3.5 min-h-11 group" aria-label="caspercooks.tech — back to top">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={`/diorama/v2/avatar-${k}.webp`}
@@ -52,7 +61,7 @@ export default function Footer() {
                 </span>
                 <span className="block text-xs text-paper-muted">Full-Stack Developer &amp; Serial Founder</span>
               </span>
-            </a>
+            </Link>
 
             {/* okrągły stempel pocztowy */}
             <div
