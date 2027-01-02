@@ -1,10 +1,12 @@
 #!/bin/bash
 
-# Deployment script for caspercooks.tech on Mikrus
-# Usage: ./deploy.sh
+# Deployment script: builds the Docker image, copies it over SSH and restarts the container
 #
-# IMPORTANT: Set RESEND_API_KEY before deploying:
+# Set these before deploying:
 #   export RESEND_API_KEY=your_resend_api_key
+#   export SSH_HOST=your.server.example
+#   export SSH_USER=your_user
+#   export SSH_PORT=22            # optional, defaults to 22
 #   ./deploy.sh
 
 set -e
@@ -20,10 +22,16 @@ if [ -z "$RESEND_API_KEY" ]; then
     exit 1
 fi
 
-# Configuration - UPDATE THESE VALUES
-SSH_HOST="patryk176.mikrus.xyz"
-SSH_USER="root"
-SSH_PORT="10176"
+# Check if the server address and user are set
+if [ -z "$SSH_HOST" ] || [ -z "$SSH_USER" ]; then
+    echo "❌ Error: SSH_HOST and SSH_USER environment variables must be set"
+    echo "  export SSH_HOST=your.server.example"
+    echo "  export SSH_USER=your_user"
+    exit 1
+fi
+
+# Configuration
+SSH_PORT="${SSH_PORT:-22}"
 CONTAINER_NAME="caspercooks-tech"
 IMAGE_NAME="caspercooks-tech"
 APP_PORT="3000"
