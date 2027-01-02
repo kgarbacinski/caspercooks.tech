@@ -17,7 +17,7 @@ If you build your own site from this code, replace them.
 | Blog articles and their images, except the game content listed below | `components/blog/`, `app/blog/`, `public/blog/` |
 
 The diorama artwork was generated with Google Gemini and then cut into layers. The depth maps were made from it with
-Depth Anything V2.
+[Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf), a model under Apache-2.0.
 
 ## Belongs to others
 
@@ -33,10 +33,8 @@ Fraunces and JetBrains Mono, both under the SIL Open Font License 1.1. You can u
 ## Libraries
 
 Installed from npm, each under its own license. The ones the site imports (Next.js, React, Framer Motion, Lenis,
-react-icons, Resend) are MIT. Three things to know:
+react-icons, Resend) are MIT. Two things to know:
 
 - `react-icons` is MIT, but the icons come from other projects. This site uses Font Awesome
   (free icons: CC BY 4.0) and, in the tech stack, Simple Icons (CC0 1.0). Brand icons are trademarks of their owners.
-- `gsap` is listed in `package.json` but not imported. It is not MIT: it has its own
-  [standard license](https://gsap.com/standard-license).
 - Next.js can install `sharp`, whose prebuilt `libvips` binaries are LGPL-3.0-or-later.

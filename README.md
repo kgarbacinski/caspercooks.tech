@@ -24,7 +24,7 @@ The depth comes from flat images, depth maps and small WebGL shaders. There are 
 1. **Layers.** The island is a base image with five separately cut rooms and a figure placed on top. Positions are
    percentages of one frame, in [`layout.ts`](./components/diorama/layout.ts).
 2. **Depth maps.** Each room has a small grayscale image: white is near, black is far. They were made with
-   Depth Anything V2.
+   [Depth Anything V2 Small](https://huggingface.co/depth-anything/Depth-Anything-V2-Small-hf) (Apache-2.0).
 3. **Parallax.** When you hover over a room on the island, [`DepthRoom.tsx`](./components/diorama/DepthRoom.tsx) replaces
    its image with a WebGL canvas that draws one rectangle. For every pixel, the fragment shader reads the depth and shifts the image lookup:
 
@@ -104,8 +104,7 @@ Large and Giant versions are [CC BY-NC 4.0](https://github.com/DepthAnything/Dep
 
 ## Built with
 
-Next.js 15, React 19, TypeScript, Tailwind CSS, Framer Motion, Lenis and plain WebGL. `package.json` also lists Three.js,
-React Three Fiber, Drei and GSAP, but the code does not import them.
+Next.js 15, React 19, TypeScript, Tailwind CSS, Framer Motion, Lenis and plain WebGL.
 
 ## License
 
